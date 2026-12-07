@@ -70,12 +70,12 @@ static const MFilmLook MFILM_LOOKS[17] = {
     /* 14: Ilford Delta 3200 (pushed night B&W, heavy gritty grain, lifted shadows) */
     { 140, 0, {195,195,195}, {-40,-40,-40}, {14,14,14}, {244,244,244},
       {1000,0,0, 0,1000,0, 0,0,1000}, 1, {34,56,10}, 20, 232, {255,255,255}, 44 },
-    /* 15: CineStill 800T (tungsten cool-teal shadows, signature red halation glow!) */
+    /* 15: CineStill 800T (tungsten cool-teal shadows, signature 2-tier ruby-red halation glow!) */
     { 0, 1020, {185,185,176}, {45,-15,-110}, {5,9,14}, {248,244,240},
-      {970,10,15, 10,1000,25, 15,35,1065}, 0, {0,0,0}, 78, 218, {255,58,18}, 24 },
-    /* 16: CineStill 400T (soft cinema contrast, cool shadows + warm halation) */
+      {970,10,15, 10,1000,25, 15,35,1065}, 0, {0,0,0}, 150, 200, {255,68,8}, 24 },
+    /* 16: CineStill 400T (soft cinema contrast, cool shadows + warm cinema halation) */
     { 40, 960, {175,175,168}, {-20,0,-50}, {6,9,12}, {248,244,238},
-      {1010,10,0, 5,1000,15, 5,25,1030}, 0, {0,0,0}, 58, 224, {255,68,20}, 20 }
+      {1010,10,0, 5,1000,15, 5,25,1030}, 0, {0,0,0}, 95, 208, {255,68,16}, 20 }
 };
 
 /* ---- 1. Minimal Freestanding 1/4-Scale (2x2 Block IDCT) Baseline JPEG Decoder ---- */
@@ -633,7 +633,38 @@ static void mfilm_build_luts(const MFilmLook *lk, uint8_t lut[3][256]) {
 static int g_mfilm_grain_pct = 100;
 static int g_mfilm_hal_pct   = 100;
 
-/* Apply M-Film colour science, highlight halation, and organic grain to RGB buffer in-place */
+/* Fast O(1)-per-pixel separable box blur pass on 8-bit map (pure integer) */
+static void mfilm_box_blur(uint8_t *src, uint8_t *tmp, int w, int h, int rad) {
+    if (rad <= 0 || w <= 1 || h <= 1) return;
+    /* Horizontal pass: src -> tmp */
+    for (int y = 0; y < h; y++) {
+        const uint8_t *srow = &src[y * w];
+        uint8_t *trow = &tmp[y * w];
+        int acc = 0, cnt = 0;
+        for (int k = 0; k <= rad && k < w; k++) { acc += srow[k]; cnt++; }
+        for (int x = 0; x < w; x++) {
+            trow[x] = (uint8_t)(acc / cnt);
+            int nx = x + rad + 1;
+            if (nx < w) { acc += srow[nx]; cnt++; }
+            int ox = x - rad;
+            if (ox >= 0) { acc -= srow[ox]; cnt--; }
+        }
+    }
+    /* Vertical pass: tmp -> src */
+    for (int x = 0; x < w; x++) {
+        int acc = 0, cnt = 0;
+        for (int k = 0; k <= rad && k < h; k++) { acc += tmp[k * w + x]; cnt++; }
+        for (int y = 0; y < h; y++) {
+            src[y * w + x] = (uint8_t)(acc / cnt);
+            int ny = y + rad + 1;
+            if (ny < h) { acc += tmp[ny * w + x]; cnt++; }
+            int oy = y - rad;
+            if (oy >= 0) { acc -= tmp[oy * w + x]; cnt--; }
+        }
+    }
+}
+
+/* Apply M-Film colour science, 2-tier physically-modeled film halation, and organic grain */
 static void mfilm_apply_look_rgb(uint8_t *rgb, int w, int h, int stock_idx,
                                  void (*cb)(int stage, int pct)) {
     if (stock_idx <= 0 || stock_idx >= 17) return;
@@ -641,80 +672,94 @@ static void mfilm_apply_look_rgb(uint8_t *rgb, int w, int h, int stock_idx,
     uint8_t lut[3][256];
     mfilm_build_luts(lk, lut);
 
-    /* Stage 1 (Developer): Highlight Halation glow (1/4 or 1/8-res separable box blur of brights) */
+    /* Stage 1 (Developer): Extract pre-LUT highlight energy via MAX-pooling + 2-tier halation maps
+     *   - hal_in : tight hot scarlet-orange rim hugging highlight boundaries (radius ~1.2%)
+     *   - hal_out: wide soft ruby-crimson emulsion scatter aura (radius ~4.5%)
+     * Composited AFTER the film tone curve (screen-blended) so dark shadows ignite with genuine
+     * CineStill 800T red halation while clipped white light cores remain crisp pure white! */
     if (cb) cb(1, 35);
+    static uint8_t hal_in[360 * 240];
+    static uint8_t hal_out[360 * 240];
+    static uint8_t hal_tmp[360 * 240];
     int eff_hal_str = (lk->hal_str * g_mfilm_hal_pct) / 100;
-    if (eff_hal_str > 0) {
-        int hshift = (w > 1440 || h > 960) ? 3 : 2;
-        int hw = w >> hshift, hh = h >> hshift;
-        static uint8_t hal_a[360 * 240];
-        static uint8_t hal_b[360 * 240];
-        if (hw > 0 && hh > 0 && hw * hh <= (int)sizeof(hal_a)) {
-            int thr = lk->hal_thr;
-            for (int y = 0; y < hh; y++) {
-                for (int x = 0; x < hw; x++) {
-                    const uint8_t *p = &rgb[((y << hshift) * w + (x << hshift)) * 3];
-                    int lum = (p[0] * 77 + p[1] * 150 + p[2] * 29) >> 8;
-                    int ex = lum - thr;
-                    hal_a[y * hw + x] = (ex > 0) ? clamp_u8((ex * 255) / (256 - thr)) : 0;
-                }
-            }
-            /* 2-pass separable blur (radius 3 at 1/4 or 1/8-res soft glow) */
-            for (int pass = 0; pass < 2; pass++) {
-                for (int y = 0; y < hh; y++) {
-                    for (int x = 0; x < hw; x++) {
-                        int acc = 0, cnt = 0;
-                        for (int k = -3; k <= 3; k++) {
-                            int nx = x + k;
-                            if (nx >= 0 && nx < hw) { acc += hal_a[y * hw + nx]; cnt++; }
-                        }
-                        hal_b[y * hw + x] = (uint8_t)(acc / cnt);
+    int hshift = (w > 1440 || h > 960) ? 3 : 2;
+    int hw = w >> hshift, hh = h >> hshift;
+    int hal_ready = 0;
+
+    if (eff_hal_str > 0 && hw > 1 && hh > 1 && hw * hh <= (int)sizeof(hal_in)) {
+        int thr = lk->hal_thr;
+        int cell = 1 << hshift;
+        int step = (cell >= 8) ? 2 : 1; /* 16-sample max-pool per cell so small point lights are never missed */
+        int denom = 256 - thr;
+        if (denom < 1) denom = 1;
+        for (int y = 0; y < hh; y++) {
+            int y0 = y << hshift;
+            for (int x = 0; x < hw; x++) {
+                int x0 = x << hshift;
+                int max_pk = 0;
+                for (int sy = 0; sy < cell; sy += step) {
+                    const uint8_t *row = &rgb[(y0 + sy) * w * 3];
+                    for (int sx = 0; sx < cell; sx += step) {
+                        const uint8_t *p = &row[(x0 + sx) * 3];
+                        int r = p[0], g = p[1], b = p[2];
+                        int mx = (r > g) ? ((r > b) ? r : b) : ((g > b) ? g : b);
+                        int lum = (r * 77 + g * 150 + b * 29) >> 8;
+                        int pk = (mx * 2 + lum) / 3;
+                        if (pk > max_pk) max_pk = pk;
                     }
                 }
-                for (int y = 0; y < hh; y++) {
-                    for (int x = 0; x < hw; x++) {
-                        int acc = 0, cnt = 0;
-                        for (int k = -3; k <= 3; k++) {
-                            int ny = y + k;
-                            if (ny >= 0 && ny < hh) { acc += hal_b[ny * hw + x]; cnt++; }
-                        }
-                        hal_a[y * hw + x] = (uint8_t)(acc / cnt);
-                    }
-                }
-            }
-            int hstr = eff_hal_str;
-            int hr = lk->hal_rgb[0], hg = lk->hal_rgb[1], hb = lk->hal_rgb[2];
-            for (int y = 0; y < h; y++) {
-                int hy = y >> hshift; if (hy >= hh) hy = hh - 1;
-                uint8_t *row = &rgb[y * w * 3];
-                const uint8_t *hrow = &hal_a[hy * hw];
-                for (int x = 0; x < w; x++) {
-                    int hx = x >> hshift; if (hx >= hw) hx = hw - 1;
-                    int g = hrow[hx];
-                    if (g > 2) {
-                        int s = (g * hstr) >> 8;
-                        row[x * 3 + 0] = clamp_u8(row[x * 3 + 0] + ((s * hr) >> 8));
-                        row[x * 3 + 1] = clamp_u8(row[x * 3 + 1] + ((s * hg) >> 8));
-                        row[x * 3 + 2] = clamp_u8(row[x * 3 + 2] + ((s * hb) >> 8));
-                    }
-                }
+                int ex = max_pk - thr;
+                hal_in[y * hw + x] = (ex > 0) ? clamp_u8((ex * 255) / denom) : 0;
             }
         }
+        /* Tight inner rim (2 passes r=2) */
+        mfilm_box_blur(hal_in, hal_tmp, hw, hh, 2);
+        mfilm_box_blur(hal_in, hal_tmp, hw, hh, 2);
+
+        /* Copy inner rim -> outer aura and spread wide (3 passes r=6 -> smooth Gaussian crimson halo) */
+        int npix = hw * hh;
+        for (int i = 0; i < npix; i++) hal_out[i] = hal_in[i];
+        mfilm_box_blur(hal_out, hal_tmp, hw, hh, 6);
+        mfilm_box_blur(hal_out, hal_tmp, hw, hh, 6);
+        mfilm_box_blur(hal_out, hal_tmp, hw, hh, 6);
+        hal_ready = 1;
     }
 
-    /* Stage 2 (Stop Bath): Per-channel M-Film LUT + 3x3 Color Matrix + Saturation + Organic Grain */
+    /* Stage 2 (Stop Bath): 3x3 Color Matrix + Saturation + LUT + Post-LUT Screen-Blended Halation + Organic Grain */
     if (cb) cb(2, 60);
     uint32_t rng = 0x9E3779B9u ^ (uint32_t)(stock_idx * 2654435761u);
     int gamp = (lk->grain_amp * g_mfilm_grain_pct) / 100;
     int sat  = lk->sat;
+    int hr_in = lk->hal_rgb[0], hg_in = lk->hal_rgb[1], hb_in = lk->hal_rgb[2];
+    int hr_out = hr_in, hg_out = hg_in / 3, hb_out = hb_in / 2;
+    int cell_mask = (1 << hshift) - 1;
 
     for (int y = 0; y < h; y++) {
         uint8_t *p = &rgb[y * w * 3];
+        int hy0 = y >> hshift;
+        int hy1 = (hy0 + 1 < hh) ? (hy0 + 1) : (hh - 1);
+        int fy = (y & cell_mask) << (8 - hshift);
+        int ify = 256 - fy;
+        const uint8_t *hi_r0 = hal_ready ? &hal_in[hy0 * hw] : NULL;
+        const uint8_t *hi_r1 = hal_ready ? &hal_in[hy1 * hw] : NULL;
+        const uint8_t *ho_r0 = hal_ready ? &hal_out[hy0 * hw] : NULL;
+        const uint8_t *ho_r1 = hal_ready ? &hal_out[hy1 * hw] : NULL;
+
         for (int x = 0; x < w; x++, p += 3) {
             int r = p[0], g = p[1], b = p[2];
             if (lk->is_mono) {
                 int lum = (r * lk->mono[0] + g * lk->mono[1] + b * lk->mono[2]) / 100;
                 int v = lut[0][clamp_u8(lum)];
+                if (hal_ready) {
+                    int hx0 = x >> hshift;
+                    int hx1 = (hx0 + 1 < hw) ? (hx0 + 1) : (hw - 1);
+                    int fx = (x & cell_mask) << (8 - hshift);
+                    int ifx = 256 - fx;
+                    int go = (((ho_r0[hx0] * ifx + ho_r0[hx1] * fx) >> 8) * ify +
+                              ((ho_r1[hx0] * ifx + ho_r1[hx1] * fx) >> 8) * fy) >> 8;
+                    int glow = (go * eff_hal_str) >> 8;
+                    if (glow > 0) v = clamp_u8(v + (((255 - v) * glow) >> 8));
+                }
                 if (gamp > 0) {
                     int n = (int)(mfilm_xorshift(&rng) & 255u) - 128;
                     int mid = 256 - ((v > 128 ? v - 128 : 128 - v) << 1);
@@ -737,6 +782,38 @@ static void mfilm_apply_look_rgb(uint8_t *rgb, int w, int h, int stock_idx,
                 r = lut[0][clamp_u8(mr)];
                 g = lut[1][clamp_u8(mg)];
                 b = lut[2][clamp_u8(mb)];
+
+                /* 2-Tier Bilinear Screen-Blended Film Halation (inner scarlet rim + outer deep ruby aura) */
+                if (hal_ready) {
+                    int hx0 = x >> hshift;
+                    int hx1 = (hx0 + 1 < hw) ? (hx0 + 1) : (hw - 1);
+                    int fx = (x & cell_mask) << (8 - hshift);
+                    int ifx = 256 - fx;
+                    int gi = (((hi_r0[hx0] * ifx + hi_r0[hx1] * fx) >> 8) * ify +
+                              ((hi_r1[hx0] * ifx + hi_r1[hx1] * fx) >> 8) * fy) >> 8;
+                    int go = (((ho_r0[hx0] * ifx + ho_r0[hx1] * fx) >> 8) * ify +
+                              ((ho_r1[hx0] * ifx + ho_r1[hx1] * fx) >> 8) * fy) >> 8;
+                    if (gi > 1 || go > 1) {
+                        int si = (gi * eff_hal_str) >> 7; if (si > 255) si = 255;
+                        int so = (go * eff_hal_str) >> 6; if (so > 255) so = 255;
+                        int gr = ((si * hr_in) >> 8) + ((so * hr_out) >> 8);
+                        int gg = ((si * hg_in) >> 8) + ((so * hg_out) >> 8);
+                        int gb = ((si * hb_in) >> 8) + ((so * hb_out) >> 8);
+                        if (gr > 255) gr = 255;
+                        if (gg > 255) gg = 255;
+                        if (gb > 255) gb = 255;
+                        /* Screen blend: blooms vividly into dark shadows while preserving crisp white light cores;
+                         * slightly suppresses blue flare under strong red halation so cool LEDs glow scarlet-orange, not magenta! */
+                        if (hr_in > (hb_in << 2) && b < 220) {
+                            b -= (b * gr) >> 9;
+                            if (b < 0) b = 0;
+                        }
+                        r = r + (((255 - r) * gr) >> 8);
+                        g = g + (((255 - g) * gg) >> 8);
+                        b = b + (((255 - b) * gb) >> 8);
+                    }
+                }
+
                 /* Midtone-weighted luminance film grain */
                 if (gamp > 0) {
                     int lum = (r * 77 + g * 150 + b * 29) >> 8;
