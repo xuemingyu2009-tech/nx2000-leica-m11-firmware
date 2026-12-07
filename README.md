@@ -6,6 +6,19 @@ A freestanding ARMv7 Leica M11-P–inspired camera OS overlay for the **Samsung 
 
 ---
 
+## UI Previews
+
+### Status Screen & Clean LiveView HUD
+![Leica M11-P Status Screen & Clean LiveView HUD](docs/images/01_home_liveview.png)
+
+### 35mm Film Simulation, In-Camera Darkroom & Roll-by-Roll Playback
+![35mm Film Simulation, Darkroom & Roll-by-Roll Playback](docs/images/02_film_lab.png)
+
+### Offline Multi-Zoom Vector Street Maps (`.m11m`)
+![Offline Multi-Zoom Vector Street Maps](docs/images/03_offline_maps.png)
+
+---
+
 ## Repository Structure
 
 ```text

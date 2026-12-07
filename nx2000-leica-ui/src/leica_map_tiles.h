@@ -560,13 +560,17 @@ static int m11_render_map_packs(int32_t vlon0_e5, int32_t vlon1_e5, int32_t vlat
     return rendered_mask;
 }
 
-/* Crisp Leica metric scale bar in bottom-left of zoomed map (pure integer, zero FPU) */
+/* Crisp Leica metric scale bar in bottom-left of zoomed map (pure integer, zero FPU, overflow-safe) */
 static void m11_draw_scale_bar(int x0, int y0, int32_t vlat_span_e5, int mh) {
     /* 1 deg latitude = 111,320 meters -> total viewport height meters = vlat_span_e5 * 1.1132 */
-    uint32_t vh_m = udiv32((uint32_t)vlat_span_e5 * 1113u, 1000u, NULL);
+    uint32_t vh_m = (vlat_span_e5 > 2000000)
+                    ? (udiv32((uint32_t)vlat_span_e5, 1000u, NULL) * 1113u)
+                    : udiv32((uint32_t)vlat_span_e5 * 1113u, 1000u, NULL);
     if (vh_m < 20u) vh_m = 20u;
     /* Ground meters per 100 screen pixels (square aspect enforced via cos(lat)) */
-    uint32_t m_per_100 = udiv32(vh_m * 100u, (uint32_t)mh, NULL);
+    uint32_t m_per_100 = (vh_m > 20000000u)
+                         ? (udiv32(vh_m, (uint32_t)mh, NULL) * 100u)
+                         : udiv32(vh_m * 100u, (uint32_t)mh, NULL);
 
     static const uint32_t ticks[14] = {
         100u, 200u, 500u, 1000u, 2000u, 5000u, 10000u, 20000u,
