@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Samsung NX2000 × Leica M11-P 交互模拟器</title>
+<style>
+  :root {
+    --bg: #0c0e11;
+    --panel: #15181d;
+    --metal-hi: #343942;
+    --metal-lo: #181b20;
+    --red: #e2001a;
+    --amber: #ffb41e;
+    --green: #45d882;
+    --text: #eef1f5;
+    --muted: #8b95a2;
+    --border: #2a3038;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at 50% 0%, #1c2129 0%, #0b0d10 68%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 16px 28px;
+  }
+
+  /* Header strip */
+  .topbar {
+    width: 100%;
+    max-width: 1120px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .leica-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--red);
+    color: #fff;
+    font-weight: 800;
+    font-size: 13px;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 12px rgba(226,0,26,0.45);
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+  }
+  .brand small {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    margin-left: 6px;
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .chip-btn {
+    background: #1a1e25;
+    border: 1px solid #303742;
+    color: var(--text);
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .chip-btn:hover { border-color: #546072; background: #222832; }
+  .chip-btn.active { border-color: var(--red); background: rgba(226,0,26,0.16); color: #fff; }
+  .chip-btn.power-on { border-color: var(--green); color: var(--green); }
+  .chip-btn.power-off { border-color: var(--red); color: #ff6b7a; }
+
+  /* Camera Hardware Shell */
+  .camera-rig {
+    width: 100%;
+    max-width: 1120px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* Top Plate: MultiNX 8421 Shutter Dial + Two-Stage Shutter Button */
+  .top-plate {
+    width: 100%;
+    max-width: 1040px;
+    background: linear-gradient(180deg, #323740 0%, #1d2127 55%, #14171c 100%);
+    border: 1px solid #444b57;
+    border-bottom: none;
+    border-radius: 22px 22px 0 0;
+    padding: 14px 28px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 -4px 24px rgba(0,0,0,0.4);
+    position: relative;
+  }
+  .engraving {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .engraving .line1 {
+    font-size: 12px;
+    letter-spacing: 2.2px;
+    color: #cfd6df;
+    font-weight: 600;
+  }
+  .engraving .line2 {
+    font-size: 10px;
+    letter-spacing: 1.6px;
+    color: #7d8794;
+  }
+  .dial-cluster {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .dial-wrap {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: rgba(8,10,13,0.55);
+    border: 1px solid #353c47;
+    border-radius: 16px;
+    padding: 8px 14px;
+  }
+  .dial-svg-box {
+    width: 112px;
+    height: 112px;
+    position: relative;
+    cursor: grab;
+    flex-shrink: 0;
+  }
+  .dial-svg-box:active { cursor: grabbing; }
+  .dial-info {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 175px;
+  }
+  .dial-title {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+  .dial-readout {
+    font-size: 20px;
+    font-weight: 700;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .dial-readout .hex {
+    font-size: 11px;
+    color: var(--amber);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: rgba(255,180,30,0.12);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .dial-step-row {
+    display: flex;
+    gap: 6px;
+  }
+  .step-btn {
+    flex: 1;
+    background: #232830;
+    border: 1px solid #3d4552;
+    color: #eef1f5;
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .step-btn:hover { background: #2d3440; border-color: #626e80; }
+  .step-btn:active { transform: translateY(1px); }
+
+  /* Shutter Release Button */
+  .shutter-cluster {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .s1-btn {
+    background: linear-gradient(180deg, #2b313a 0%, #1a1e24 100%);
+    border: 1px solid #485261;
+    color: #d6dde6;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .s1-btn:hover { border-color: var(--green); }
+  .s1-btn.held { border-color: var(--green); background: rgba(69,216,130,0.16); color: var(--green); }
+  .shutter-release {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    border: 3px solid #6b7482;
+    background: radial-gradient(circle at 35% 30%, #e6ebf2 0%, #8f98a6 48%, #474e59 100%);
+    box-shadow: 0 5px 14px rgba(0,0,0,0.65), inset 0 2px 4px rgba(255,255,255,0.65);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    transition: transform 0.08s ease;
+    position: relative;
+  }
+  .shutter-release::after {
+    content: "快门";
+    font-size: 11px;
+    font-weight: 700;
+    color: #16191e;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.5);
+  }
+  .shutter-release:active {
+    transform: scale(0.93) translateY(2px);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.8);
+  }
+
+  /* Camera Rear Body (Vulcanite Texture + 800x480 LCD + NX2000 3 Rear Buttons) */
+  .camera-body {
+    width: 100%;
+    max-width: 1040px;
+    background:
+      radial-gradient(rgba(255,255,255,0.035) 1px, transparent 1px) 0 0 / 5px 5px,
+      radial-gradient(rgba(0,0,0,0.5) 1px, transparent 1px) 2.5px 2.5px / 5px 5px,
+      linear-gradient(180deg, #1b1e23 0%, #111317 100%);
+    border: 1px solid #383e48;
+    border-radius: 0 0 24px 24px;
+    padding: 18px 20px 22px;
+    display: grid;
+    grid-template-columns: minmax(0, 808px) 130px;
+    gap: 18px;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+  }
+
+  /* 800x480 Touchscreen Bezel (responsive scale preserving exact 5:3 ratio) */
+  .lcd-bezel {
+    width: 100%;
+    max-width: 808px;
+    aspect-ratio: 808 / 488;
+    padding: 4px;
+    background: #060709;
+    border-radius: 10px;
+    border: 2px solid #2b3038;
+    box-shadow: inset 0 0 0 1px #000, 0 8px 26px rgba(0,0,0,0.7);
+    position: relative;
+    overflow: hidden;
+  }
+  .lcd-stack {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+    border-radius: 6px;
+    background: #000;
+    cursor: pointer;
+    touch-action: none;
+  }
+  .lcd-stack canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #shutterFlash {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.14s ease-out;
+  }
+  #shutterFlash.flash { opacity: 0.92; transition: none; }
+
+  /* Right Grip & NX2000 3 Physical Rear Buttons */
+  .rear-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    height: 100%;
+    padding: 12px 6px;
+    border-left: 1px solid rgba(255,255,255,0.06);
+  }
+  .rear-label {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-align: center;
+    margin-bottom: 4px;
+  }
+  .hw-btn {
+    width: 116px;
+    height: 76px;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #272c34 0%, #16191f 100%);
+    border: 1.5px solid #444c58;
+    color: #eef1f5;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    box-shadow: 0 6px 14px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.1);
+    transition: transform 0.08s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  }
+  .hw-btn:hover {
+    border-color: #778396;
+    background: linear-gradient(180deg, #2f3540 0%, #1b1f27 100%);
+  }
+  .hw-btn:active {
+    transform: translateY(2px) scale(0.97);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.75);
+  }
+  .hw-btn .ico { font-size: 20px; line-height: 1; }
+  .hw-btn .name { font-size: 12px; font-weight: 700; letter-spacing: 0.6px; }
+  .hw-btn .sub { font-size: 10px; color: var(--muted); }
+  .hw-btn.rec .ico { color: var(--red); text-shadow: 0 0 8px rgba(226,0,26,0.6); }
+  .hw-btn.rec.recording { border-color: var(--red); box-shadow: 0 0 18px rgba(226,0,26,0.45); }
+  .hw-btn.home-lv { border-color: #5b687a; }
+  .hw-btn.home-lv.lv-on { border-color: var(--red); box-shadow: 0 0 16px rgba(226,0,26,0.35); }
+  .hw-btn.play.active { border-color: var(--amber); box-shadow: 0 0 14px rgba(255,180,30,0.3); }
+
+  /* Quick Detent Strip (all 16 shutter positions clickable) */
+  .detent-strip {
+    width: 100%;
+    max-width: 1040px;
+    margin-top: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 14px;
+  }
+  .detent-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .detent-grid {
+    display: grid;
+    grid-template-columns: repeat(16, 1fr);
+    gap: 4px;
+  }
+  .detent-pill {
+    background: #1c2028;
+    border: 1px solid #2d3440;
+    color: #cfd6df;
+    border-radius: 6px;
+    padding: 6px 2px;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  .detent-pill:hover { border-color: #5d6a7d; color: #fff; }
+  .detent-pill.auto-red { color: #ff6473; }
+  .detent-pill.active {
+    background: var(--red);
+    border-color: var(--red);
+    color: #fff;
+    box-shadow: 0 0 10px rgba(226,0,26,0.4);
+  }
+
+  /* Telemetry & Event Log */
+  .telemetry {
+    width: 100%;
+    max-width: 1040px;
+    margin-top: 12px;
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 12px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 16px;
+  }
+  .card h3 {
+    margin: 0 0 8px;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+  }
+  .reg-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+  }
+  .reg-item {
+    background: #101318;
+    border: 1px solid #252b34;
+    border-radius: 8px;
+    padding: 6px 8px;
+  }
+  .reg-item .k { color: var(--muted); font-size: 10px; display: block; }
+  .reg-item .v { color: #fff; font-weight: 600; }
+  .log-list {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    color: #cbd3de;
+    max-height: 92px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .log-entry { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log-entry .ts { color: #677282; margin-right: 6px; }
+  .log-entry:first-child { color: #fff; }
+
+  @media (max-width: 720px) {
+    .camera-body { grid-template-columns: 1fr; justify-items: center; }
+    .rear-controls { flex-direction: row; border-left: none; border-top: 1px solid rgba(255,255,255,0.08); width: 100%; padding-top: 16px; }
+    .telemetry { grid-template-columns: 1fr; }
+    .detent-grid { grid-template-columns: repeat(8, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="leica-dot">M</div>
+    <h1>Samsung NX2000 × Leica M11-P 交互模拟器 <small>直连真实 C 引擎 (leica_m11.c)</small></h1>
+  </div>
+  <div class="top-actions">
+    <button id="btnAspect" class="chip-btn active" title="切换 NX2000 LiveView 画幅比例">📐 LV 画幅: 16:9 满屏</button>
+    <a id="btnExifJpg" class="chip-btn" href="/api/sample.jpg" download="NX2000_M11_EXIF.jpg" style="text-decoration:none;" title="使用真实 C EXIF 写入器生成带当前镜头 EXIF 的样张">📥 下载 EXIF 样张</a>
+    <button id="btnSound" class="chip-btn active">🔊 快门/拨盘音效</button>
+    <button id="btnPower" class="chip-btn power-on">⏻ 电源 ON</button>
+    <button id="btnReset" class="chip-btn">↺ 重置状态</button>
+  </div>
+</div>
+
+<div class="camera-rig">
+  <!-- Top Plate: MultiNX 8421 Physical Shutter Dial + Shutter Release -->
+  <div class="top-plate">
+    <div class="engraving">
+      <span class="line1">SAMSUNG NX2000 · LEICA M11-P</span>
+      <span class="line2">MULTINX 8421 SHUTTER DIAL &amp; 3-KEY HARDWARE SIM</span>
+    </div>
+
+    <div class="dial-cluster">
+      <div class="dial-wrap" title="滚轮滚动、拖拽或点击档位切换快门拨盘（键盘 [ / ]）">
+        <div class="dial-svg-box" id="dialSvgBox">
+          <svg id="dialSvg" viewBox="0 0 120 120" width="112" height="112">
+            <defs>
+              <radialGradient id="metalGrad" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#4e5562" />
+                <stop offset="55%" stop-color="#252931" />
+                <stop offset="100%" stop-color="#13161b" />
+              </radialGradient>
+            </defs>
+            <!-- Fixed red index triangle at 12 o'clock -->
+            <polygon points="60,2 55,11 65,11" fill="#e2001a" />
+            <!-- Rotating dial group -->
+            <g id="dialRotor" transform="rotate(0 60 60)">
+              <circle cx="60" cy="60" r="46" fill="url(#metalGrad)" stroke="#687282" stroke-width="2" />
+              <circle cx="60" cy="60" r="39" fill="none" stroke="#3c434f" stroke-width="1" stroke-dasharray="2,3" />
+              <g id="dialTicks"></g>
+              <circle cx="60" cy="60" r="14" fill="#181b21" stroke="#4c5462" stroke-width="1.5" />
+            </g>
+          </svg>
+        </div>
+        <div class="dial-info">
+          <span class="dial-title">MultiNX 快门拨盘 (8421)</span>
+          <div class="dial-readout">
+            <span id="dialText">A (Auto)</span>
+            <span class="hex" id="dialHex">0x0</span>
+          </div>
+          <div class="dial-step-row">
+            <button class="step-btn" id="dialPrev">◀ 慢一档</button>
+            <button class="step-btn" id="dialNext">快一档 ▶</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="shutter-cluster">
+        <button class="s1-btn" id="btnS1" title="按住模拟半按快门 S1（对焦 + 测光，回放时可快速返回）">
+          <strong>S1 半按</strong>
+          <span style="font-size:10px;color:#8b95a2;">对焦 / 测光</span>
+        </button>
+        <button class="shutter-release" id="btnS2" title="全按快门 S2 拍照（快捷键 Enter）"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rear Camera Body -->
+  <div class="camera-body">
+    <div class="lcd-bezel">
+      <div class="lcd-stack" id="lcdStack">
+        <canvas id="bgCanvas" width="800" height="480"></canvas>
+        <canvas id="uiCanvas" width="800" height="480"></canvas>
+        <div id="shutterFlash"></div>
+      </div>
+    </div>
+
+    <!-- NX2000 3 Real Rear Physical Buttons -->
+    <div class="rear-controls">
+      <div class="rear-label">NX2000 背面实体 3 键</div>
+      <button class="hw-btn rec" id="btnRec" title="实体 REC 键：已重映射为 MF+ 放大对焦/峰值对焦（快捷键 R）">
+        <span class="ico">⊕</span>
+        <span class="name">REC / MF+</span>
+        <span class="sub">放大对焦 [R]</span>
+      </button>
+      <button class="hw-btn home-lv" id="btnHome" title="实体 HOME 主页键：已重映射为 LV 切换键（快捷键 H / Space）">
+        <span class="ico">⌂</span>
+        <span class="name">HOME / LV</span>
+        <span class="sub">切换实时取景 [H]</span>
+      </button>
+      <button class="hw-btn play" id="btnPlay" title="实体 PLAY 回放键（快捷键 P）">
+        <span class="ico">▶</span>
+        <span class="name">PLAY</span>
+        <span class="sub">原厂回放 [P]</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 16-Detent Direct Click Strip -->
+  <div class="detent-strip">
+    <div class="detent-head">
+      <span>快门拨盘 16 档直选（与 ESP32 <code>knob_8421.c</code> 1:1 同步，点击主屏 S 不再跳转二级页）</span>
+      <span>快捷键：<code>H</code>/<code>Space</code> HOME(LV) · <code>P</code> PLAY · <code>R</code> REC · <code>[</code>/<code>]</code> 拨盘 · <code>Enter</code> 拍照</span>
+    </div>
+    <div class="detent-grid" id="detentGrid"></div>
+  </div>
+
+  <!-- Live Telemetry & Action Log -->
+  <div class="telemetry">
+    <div class="card">
+      <h3>实时相机与 prefman 状态</h3>
+      <div class="reg-grid">
+        <div class="reg-item"><span class="k">视图 / 页面</span><span class="v" id="stView">FULL / STATUS</span></div>
+        <div class="reg-item"><span class="k">0x480 MODE / 0x10 SS</span><span class="v" id="stModeSs">A · 1/160</span></div>
+        <div class="reg-item"><span class="k">0x64 ISO / 0x228 MAX</span><span class="v" id="stIso">AUTO (3200)</span></div>
+        <div class="reg-item"><span class="k">0x18 EV 补偿</span><span class="v" id="stEv">-1.0</span></div>
+        <div class="reg-item"><span class="k">手动镜头预设 / EXIF 自动写入</span><span class="v" id="stFno">Summilux-M · 28mm f/1.4</span></div>
+        <div class="reg-item"><span class="k">最新成片 EXIF / 剩余张数</span><span class="v" id="stShots">711 · Wait for shot...</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>操作与事件日志</h3>
+      <div class="log-list" id="logList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const KNOB_SHORT = ["A","B","2s","1s","1/2","1/4","1/8","1/15","1/30","1/60","1/125","1/250","1/500","1/1000","1/2000","1/4000"];
+const KNOB_DIAL_MARK = ["A","B","2s","1s","2","4","8","15","30","60","125","250","500","1k","2k","4k"];
+
+const bgCanvas = document.getElementById("bgCanvas");
+const bgCtx = bgCanvas.getContext("2d");
+const uiCanvas = document.getElementById("uiCanvas");
+const uiCtx = uiCanvas.getContext("2d");
+const lcdStack = document.getElementById("lcdStack");
+const flashEl = document.getElementById("shutterFlash");
+
+let aspect32 = false; // false = 16:9 full width, true = 3:2 80px left black bar
+let soundOn = true;
+let curState = {};
+let sceneImg = new Image();
+let sceneLoaded = false;
+sceneImg.onload = () => { sceneLoaded = true; drawBackground(); };
+sceneImg.src = "/scene.jpg";
+
+// Touch-AF box & REC timer animation state
+let afBox = null; // {x, y, locked, until}
+let recStartMs = 0;
+
+// WebAudio subtle mechanical sound synthesizer
+let audioCtx = null;
+function playClick(type) {
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    if (type === "dial") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(1150, now);
+      osc.frequency.exponentialRampToValueAtTime(340, now + 0.025);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+      osc.start(now); osc.stop(now + 0.03);
+    } else if (type === "shutter") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(65, now + 0.07);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now); osc.stop(now + 0.085);
+    } else if (type === "beep") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(2400, now);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.start(now); osc.stop(now + 0.065);
+    }
+  } catch (e) {}
+}
+
+// Build SVG dial ticks & detent strip
+(function buildDial() {
+  const ticksG = document.getElementById("dialTicks");
+  const grid = document.getElementById("detentGrid");
+  for (let i = 0; i < 16; i++) {
+    const ang = (i * 360) / 16;
+    const rad = ((ang - 90) * Math.PI) / 180;
+    const tx = 60 + Math.cos(rad) * 31;
+    const ty = 60 + Math.sin(rad) * 31;
+    const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    t.setAttribute("x", tx.toFixed(1));
+    t.setAttribute("y", (ty + 2.5).toFixed(1));
+    t.setAttribute("text-anchor", "middle");
+    t.setAttribute("font-size", i < 2 ? "7.8" : "6.2");
+    t.setAttribute("font-weight", "700");
+    t.setAttribute("fill", i === 0 ? "#ff4c5e" : (i === 1 ? "#ffb41e" : "#dfe5ee"));
+    t.setAttribute("transform", `rotate(${ang} ${tx.toFixed(1)} ${ty.toFixed(1)})`);
+    t.textContent = KNOB_DIAL_MARK[i];
+    ticksG.appendChild(t);
+
+    const btn = document.createElement("button");
+    btn.className = "detent-pill" + (i === 0 ? " auto-red" : "");
+    btn.textContent = KNOB_SHORT[i];
+    btn.dataset.pos = i;
+    btn.addEventListener("click", () => setDial(i));
+    grid.appendChild(btn);
+  }
+})();
+
+function appendLog(msg) {
+  if (!msg) return;
+  const list = document.getElementById("logList");
+  const now = new Date();
+  const ts = now.toTimeString().slice(0, 8);
+  const el = document.createElement("div");
+  el.className = "log-entry";
+  const span = document.createElement("span");
+  span.className = "ts";
+  span.textContent = ts;
+  el.appendChild(span);
+  el.appendChild(document.createTextNode(msg));
+  list.prepend(el);
+  while (list.children.length > 24) list.removeChild(list.lastChild);
+}
+
+// Apply RGBA buffer + state JSON returned by real C engine
+let lastLoggedEvent = "";
+function applyPacket(buf, stateHeader) {
+  const pixels = new Uint8ClampedArray(buf);
+  const imgData = new ImageData(pixels, 800, 480);
+  uiCtx.putImageData(imgData, 0, 0);
+
+  if (stateHeader) {
+    try {
+      const prevRec = curState.rec;
+      curState = JSON.parse(stateHeader);
+      if (curState.rec && !prevRec) recStartMs = Date.now();
+      updateChrome();
+      drawBackground();
+      if (curState.event && curState.event !== lastLoggedEvent) {
+        lastLoggedEvent = curState.event;
+        appendLog(curState.event);
+      }
+    } catch (e) {}
+  }
+}
+
+async function apiPost(url) {
+  const res = await fetch(url, { method: "POST" });
+  const st = res.headers.get("X-Sim-State");
+  const buf = await res.arrayBuffer();
+  applyPacket(buf, st);
+}
+
+async function apiFrame() {
+  const res = await fetch("/api/frame");
+  const st = res.headers.get("X-Sim-State");
+  const buf = await res.arrayBuffer();
+  applyPacket(buf, st);
+}
+
+function updateChrome() {
+  const p = curState.dial_pos || 0;
+  document.getElementById("dialRotor").setAttribute("transform", `rotate(${-(p * 360) / 16} 60 60)`);
+  document.getElementById("dialText").textContent = curState.dial_label || "A (Auto)";
+  document.getElementById("dialHex").textContent = "0x" + p.toString(16).toUpperCase();
+  document.querySelectorAll(".detent-pill").forEach((el) => {
+    el.classList.toggle("active", Number(el.dataset.pos) === p);
+  });
+
+  document.getElementById("btnRec").classList.toggle("recording", !!curState.rec);
+  document.getElementById("btnHome").classList.toggle("lv-on", curState.view === "LIVEVIEW");
+  document.getElementById("btnPlay").classList.toggle("active", curState.view === "PILL");
+
+  const pwBtn = document.getElementById("btnPower");
+  pwBtn.textContent = curState.power ? "⏻ 电源 ON" : "⏻ 电源 OFF";
+  pwBtn.className = "chip-btn " + (curState.power ? "power-on" : "power-off");
+
+  document.getElementById("stView").textContent = `${curState.view || "FULL"} / ${curState.page || "STATUS"}`;
+  document.getElementById("stModeSs").textContent = `${curState.mode || "A"} · ${curState.shutter || "1/160"} (0x10=${curState.pref_ss ?? 0})`;
+  document.getElementById("stIso").textContent = curState.auto_iso
+    ? `AUTO (上限 ${curState.iso_max})`
+    : `M-ISO ${curState.iso}`;
+  document.getElementById("stEv").textContent = `${curState.ev || "0"} (idx=${curState.pref_ev ?? 9})`;
+  const lName = curState.lens_name || "Uncoded";
+  const lFocal = curState.lens_focal ? `${curState.lens_focal}mm` : "--";
+  const lAp = curState.lens_ap ? `f/${curState.lens_ap}` : "--";
+  document.getElementById("stFno").textContent = `${lName} · ${lFocal} ${lAp} (${curState.lens_cnt ?? 4}组预设)`;
+  document.getElementById("stShots").textContent = `${curState.shots ?? 711}张 · ${curState.exif_last || "待拍摄"}`;
+}
+
+// Render LiveView photograph / EV exposure / 3:2 pillarbox / Grid / Peaking / AF / Native Playback underneath C UI
+function drawBackground() {
+  bgCtx.fillStyle = "#000";
+  bgCtx.fillRect(0, 0, 800, 480);
+  if (!curState.power) return;
+
+  if (curState.view === "LIVEVIEW") {
+    const x0 = aspect32 ? 80 : 0;
+    const w = aspect32 ? 720 : 800;
+    const evIdx = (curState.pref_ev !== undefined) ? curState.pref_ev : 9;
+    const evStops = (evIdx - 9) / 3.0;
+    const bright = Math.max(0.35, Math.min(1.85, Math.pow(2, evStops * 0.32)));
+
+    if (sceneLoaded) {
+      bgCtx.save();
+      bgCtx.filter = `brightness(${bright.toFixed(2)})`;
+      if (curState.rec) {
+        // MF+ 5x Magnify Focus crop around center
+        const sw = sceneImg.width * 0.35;
+        const sh = sceneImg.height * 0.35;
+        const sx = (sceneImg.width - sw) / 2;
+        const sy = (sceneImg.height - sh) / 2;
+        bgCtx.drawImage(sceneImg, sx, sy, sw, sh, x0, 0, w, 480);
+      } else {
+        bgCtx.drawImage(sceneImg, x0, 0, w, 480);
+      }
+      bgCtx.restore();
+    }
+
+    // Focus Peaking simulated red edge highlights (active when MF+ magnify is on)
+    if (curState.rec || curState.peaking > 0) {
+      bgCtx.save();
+      bgCtx.strokeStyle = curState.rec ? "rgba(255,30,30,0.92)" : "rgba(255,60,40,0.48)";
+      bgCtx.lineWidth = curState.rec ? 2.5 : 1.5;
+      bgCtx.strokeRect(x0 + w * 0.42, 185, 110, 68);
+      bgCtx.strokeRect(x0 + w * 0.62, 196, 82, 56);
+      bgCtx.restore();
+    }
+
+    // Grid Lines overlay (0=Off, 1=3x3, 2=Cross, 3=Diag)
+    if (curState.grid > 0) {
+      bgCtx.save();
+      bgCtx.strokeStyle = "rgba(255,255,255,0.42)";
+      bgCtx.lineWidth = 1;
+      if (curState.grid === 1) {
+        for (let k = 1; k <= 2; k++) {
+          bgCtx.beginPath(); bgCtx.moveTo(x0 + (w * k) / 3, 38); bgCtx.lineTo(x0 + (w * k) / 3, 436); bgCtx.stroke();
+          bgCtx.beginPath(); bgCtx.moveTo(x0, 38 + (398 * k) / 3); bgCtx.lineTo(x0 + w, 38 + (398 * k) / 3); bgCtx.stroke();
+        }
+      } else if (curState.grid === 2) {
+        bgCtx.beginPath(); bgCtx.moveTo(x0 + w / 2, 38); bgCtx.lineTo(x0 + w / 2, 436); bgCtx.stroke();
+        bgCtx.beginPath(); bgCtx.moveTo(x0, 237); bgCtx.lineTo(x0 + w, 237); bgCtx.stroke();
+      } else if (curState.grid === 3) {
+        bgCtx.beginPath(); bgCtx.moveTo(x0, 38); bgCtx.lineTo(x0 + w, 436); bgCtx.stroke();
+        bgCtx.beginPath(); bgCtx.moveTo(x0 + w, 38); bgCtx.lineTo(x0, 436); bgCtx.stroke();
+      }
+      bgCtx.restore();
+    }
+
+    // AF focus frame (Touch-AF or S1 half-shutter)
+    const now = Date.now();
+    if (curState.s1 || (afBox && now < afBox.until)) {
+      const fx = afBox ? afBox.x : (x0 + w / 2);
+      const fy = afBox ? afBox.y : 238;
+      const bw = 72, bh = 54;
+      bgCtx.save();
+      bgCtx.strokeStyle = curState.s1 ? "#45d882" : "#f4f6f8";
+      bgCtx.lineWidth = 2;
+      const l = 14;
+      // 4 crisp corner brackets
+      const corners = [
+        [fx - bw/2, fy - bh/2, 1, 1],
+        [fx + bw/2, fy - bh/2, -1, 1],
+        [fx - bw/2, fy + bh/2, 1, -1],
+        [fx + bw/2, fy + bh/2, -1, -1],
+      ];
+      corners.forEach(([cx, cy, dx, dy]) => {
+        bgCtx.beginPath();
+        bgCtx.moveTo(cx + dx * l, cy);
+        bgCtx.lineTo(cx, cy);
+        bgCtx.lineTo(cx, cy + dy * l);
+        bgCtx.stroke();
+      });
+      bgCtx.restore();
+    }
+
+    // MF+ Magnify Focus badge
+    if (curState.rec) {
+      bgCtx.save();
+      bgCtx.fillStyle = "rgba(0,0,0,0.68)";
+      bgCtx.fillRect(x0 + 18, 52, 134, 30);
+      bgCtx.strokeStyle = "#e2001a";
+      bgCtx.lineWidth = 1.5;
+      bgCtx.strokeRect(x0 + 18, 52, 134, 30);
+      bgCtx.fillStyle = "#fff";
+      bgCtx.font = "600 14px ui-monospace, monospace";
+      bgCtx.fillText("MF+ 5x PEAK", x0 + 30, 72);
+      bgCtx.restore();
+    }
+
+    // Subtle helper label in 3:2 left pillarbox explaining hardware 3:2 bar
+    if (aspect32) {
+      bgCtx.save();
+      bgCtx.fillStyle = "rgba(255,255,255,0.22)";
+      bgCtx.font = "11px sans-serif";
+      bgCtx.textAlign = "center";
+      bgCtx.fillText("3:2", 40, 232);
+      bgCtx.fillText("硬件", 40, 248);
+      bgCtx.fillText("留黑", 40, 264);
+      bgCtx.restore();
+    }
+  } else if (curState.view === "PILL") {
+    // Simulated Samsung Native Playback or Native Menu underneath the real C [M] pill
+    if (curState.native_mode === "menu") {
+      bgCtx.fillStyle = "#0e1014";
+      bgCtx.fillRect(0, 0, 800, 480);
+      bgCtx.fillStyle = "#191d24";
+      bgCtx.fillRect(0, 0, 800, 52);
+      bgCtx.fillStyle = "#fff";
+      bgCtx.font = "600 20px sans-serif";
+      bgCtx.fillText("Samsung NX2000 原厂设置菜单（模拟）", 104, 33);
+      const rows = [
+        ["照片尺寸 / 比例 (Photo Size)", aspect32 ? "20.0M (3:2)" : "16.9M (16:9 满屏)"],
+        ["画质 (Quality)", "RAW + S.Fine"],
+        ["对焦模式 (AF Mode)", "单次自动对焦 (SAF)"],
+        ["防抖 (OIS)", "开启"],
+        ["返回徕卡界面", "点击左上角红点 [ M ] 胶囊或按 PLAY"]
+      ];
+      rows.forEach(([k, v], i) => {
+        const y = 74 + i * 74;
+        bgCtx.fillStyle = i === 0 ? "#242c36" : "#14181f";
+        bgCtx.fillRect(36, y, 728, 62);
+        bgCtx.fillStyle = "#eef1f5";
+        bgCtx.font = "18px sans-serif";
+        bgCtx.fillText(k, 58, y + 37);
+        bgCtx.fillStyle = i === 0 ? "#45d882" : "#9aa5b4";
+        bgCtx.textAlign = "right";
+        bgCtx.fillText(v, 742, y + 37);
+        bgCtx.textAlign = "left";
+      });
+    } else {
+      // Playback Gallery
+      if (sceneLoaded) bgCtx.drawImage(sceneImg, 0, 0, 800, 480);
+      bgCtx.fillStyle = "rgba(0,0,0,0.58)";
+      bgCtx.fillRect(0, 0, 800, 48);
+      bgCtx.fillRect(0, 428, 800, 52);
+      bgCtx.fillStyle = "#fff";
+      bgCtx.font = "600 17px sans-serif";
+      bgCtx.fillText("原厂照片回放 (100-0711.DNG)", 100, 30);
+      bgCtx.font = "15px ui-monospace, monospace";
+      bgCtx.fillStyle = "#d4dbe4";
+      const pbLens = `${curState.lens_name || "Uncoded"} ${curState.lens_focal || "--"}mm f/${curState.lens_ap || "--"}`;
+      bgCtx.fillText(`${curState.shutter || "1/1000"}   ${pbLens}   ISO ${curState.iso || "3200"}   EV ${curState.ev || "0"}   ·   点左上角 [M] 或再按 PLAY 返回`, 24, 460);
+    }
+  }
+}
+
+setInterval(() => {
+  if (curState.view === "LIVEVIEW" && (curState.rec || (afBox && Date.now() < afBox.until + 100))) {
+    drawBackground();
+  }
+}, 250);
+
+// Touchscreen pointer handling (Press / Drag / Release)
+let pointerDown = false;
+let lastMoveTs = 0;
+
+function getLcdCoords(e) {
+  const rect = uiCanvas.getBoundingClientRect();
+  const x = Math.round(((e.clientX - rect.left) * 800) / rect.width);
+  const y = Math.round(((e.clientY - rect.top) * 480) / rect.height);
+  return [Math.max(0, Math.min(799, x)), Math.max(0, Math.min(479, y))];
+}
+
+uiCanvas.addEventListener("pointerdown", (e) => {
+  pointerDown = true;
+  uiCanvas.setPointerCapture(e.pointerId);
+  const [x, y] = getLcdCoords(e);
+  // If tapping LiveView middle, animate Touch-AF box
+  if (curState.power && curState.view === "LIVEVIEW" && y >= 38 && y < 436) {
+    if (!aspect32 || x >= 80) {
+      afBox = { x, y, locked: false, until: Date.now() + 1800 };
+      playClick("beep");
+      drawBackground();
+    }
+  }
+  // If in simulated Native Menu row 0, toggle 16:9 / 3:2!
+  if (curState.power && curState.view === "PILL" && curState.native_mode === "menu" && y >= 74 && y <= 136 && x >= 36 && x <= 764) {
+    toggleAspect();
+    return;
+  }
+  apiPost(`/api/touch?t=4&x=${x}&y=${y}`);
+});
+
+uiCanvas.addEventListener("pointermove", (e) => {
+  if (!pointerDown) return;
+  const now = performance.now();
+  if (now - lastMoveTs < 24) return;
+  lastMoveTs = now;
+  const [x, y] = getLcdCoords(e);
+  apiPost(`/api/touch?t=6&x=${x}&y=${y}`);
+});
+
+uiCanvas.addEventListener("pointerup", (e) => {
+  if (!pointerDown) return;
+  pointerDown = false;
+  const [x, y] = getLcdCoords(e);
+  apiPost(`/api/touch?t=5&x=${x}&y=${y}`);
+});
+
+// Physical Dial control
+function setDial(pos) {
+  const p = ((pos % 16) + 16) % 16;
+  playClick("dial");
+  apiPost(`/api/dial?p=${p}`);
+}
+document.getElementById("dialPrev").addEventListener("click", () => setDial((curState.dial_pos || 0) - 1));
+document.getElementById("dialNext").addEventListener("click", () => setDial((curState.dial_pos || 0) + 1));
+document.getElementById("dialSvgBox").addEventListener("wheel", (e) => {
+  e.preventDefault();
+  setDial((curState.dial_pos || 0) + (e.deltaY > 0 ? 1 : -1));
+}, { passive: false });
+document.getElementById("dialSvgBox").addEventListener("click", () => setDial((curState.dial_pos || 0) + 1));
+
+// NX2000 Physical 3 Buttons + Shutter + Power
+document.getElementById("btnHome").addEventListener("click", () => { playClick("dial"); apiPost("/api/key?k=1"); });
+document.getElementById("btnPlay").addEventListener("click", () => { playClick("dial"); apiPost("/api/key?k=2"); });
+document.getElementById("btnRec").addEventListener("click", () => { playClick("dial"); apiPost("/api/key?k=3"); });
+
+const btnS1 = document.getElementById("btnS1");
+btnS1.addEventListener("pointerdown", () => {
+  btnS1.classList.add("held");
+  playClick("beep");
+  apiPost("/api/key?k=4");
+});
+function releaseS1() {
+  if (!btnS1.classList.contains("held")) return;
+  btnS1.classList.remove("held");
+  apiPost("/api/key?k=5");
+}
+btnS1.addEventListener("pointerup", releaseS1);
+btnS1.addEventListener("pointerleave", releaseS1);
+
+document.getElementById("btnS2").addEventListener("click", () => {
+  playClick("shutter");
+  if (curState.power) {
+    flashEl.classList.add("flash");
+    setTimeout(() => flashEl.classList.remove("flash"), 85);
+  }
+  apiPost("/api/key?k=6");
+});
+
+document.getElementById("btnPower").addEventListener("click", () => { playClick("dial"); apiPost("/api/key?k=7"); });
+document.getElementById("btnReset").addEventListener("click", () => { playClick("dial"); apiPost("/api/reset"); });
+
+function toggleAspect() {
+  aspect32 = !aspect32;
+  const btn = document.getElementById("btnAspect");
+  btn.textContent = aspect32 ? "📐 LV 画幅: 3:2 (左侧80px留黑)" : "📐 LV 画幅: 16:9 满屏";
+  btn.classList.toggle("active", !aspect32);
+  drawBackground();
+  appendLog(aspect32 ? "LV 切换为 3:2 模式（模拟 NX2000 硬件左侧 80px 留黑）" : "LV 切换为 16:9 模式（满屏铺满 800px）");
+}
+document.getElementById("btnAspect").addEventListener("click", toggleAspect);
+
+document.getElementById("btnSound").addEventListener("click", (e) => {
+  soundOn = !soundOn;
+  e.currentTarget.classList.toggle("active", soundOn);
+  e.currentTarget.textContent = soundOn ? "🔊 快门/拨盘音效" : "🔇 音效已静音";
+});
+
+// Keyboard shortcuts
+window.addEventListener("keydown", (e) => {
+  if (e.repeat) return;
+  if (e.key === "h" || e.key === "H" || e.key === " ") {
+    e.preventDefault();
+    playClick("dial");
+    apiPost("/api/key?k=1");
+  } else if (e.key === "p" || e.key === "P") {
+    playClick("dial");
+    apiPost("/api/key?k=2");
+  } else if (e.key === "r" || e.key === "R") {
+    playClick("dial");
+    apiPost("/api/key?k=3");
+  } else if (e.key === "[") {
+    setDial((curState.dial_pos || 0) - 1);
+  } else if (e.key === "]") {
+    setDial((curState.dial_pos || 0) + 1);
+  } else if (e.key === "Enter") {
+    document.getElementById("btnS2").click();
+  }
+});
+
+// Initial load
+apiFrame();
+</script>
+</body>
+</html>

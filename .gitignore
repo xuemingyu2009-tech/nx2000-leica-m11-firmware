@@ -1,0 +1,15 @@
+.DS_Store
+__pycache__/
+*.pyc
+*.o
+*.dylib
+*.so
+build/
+sdkconfig
+sdkconfig.old
+*.osm.pbf
+*.geojson
+nx2000-leica-ui/sdcard_m11_b/MAPS/*_streets.m11m
+nx2000-leica-ui/stock_rootfs/
+nx2000-leica-ui/leica_ref/
+nx2000-leica-ui/gis_data/

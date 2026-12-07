@@ -1,0 +1,194 @@
+#!/bin/sh
+# Samsung NX2000 Leica M11-P Overlay Boot Script (Option B - Clean Unmount Safe)
+# Does NOT kill di-camera-app, does NOT write NAND, and keeps ZERO open handles on /mnt/mmc!
+
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH DISPLAY=:0
+cd / || exit 1
+
+LOCK="/tmp/m11_boot.lock"
+[ -f "$LOCK" ] && exit 0
+touch "$LOCK"
+
+LOG="/tmp/M11-BOOT.TXT"
+echo "=== NX2000 M11-P Option B Boot ===" > "$LOG"
+date >> "$LOG" 2>&1
+
+wifi_log=/tmp/m11-wifi.log
+wifi_state=/tmp/m11-wifi.state
+card_log=/mnt/mmc/M11-WIFI.TXT
+printf '%s\n' 'STARTING' > "$wifi_state"
+printf '%s\n' '[wifi] starting NX2000-ESP32 hotspot' > "$wifi_log"
+cp "$wifi_log" "$card_log"
+
+(
+    set -e
+    umask 077
+    report_result() {
+        result=$?
+        trap - EXIT
+        if [ "$result" -eq 0 ]; then
+            printf '%s\n' 'READY' > "$wifi_state"
+            echo '[wifi] MultiNX ready: NX2000-ESP32 at 192.168.0.1 (Telnet 23, HTTP 80)'
+        else
+            printf '%s\n' 'FAILED' > "$wifi_state"
+            echo "[wifi] MultiNX startup failed (exit $result)"
+        fi
+        cp "$wifi_log" "$card_log" || :
+        exit "$result"
+    }
+    trap report_result EXIT
+
+    cat > /tmp/hostapd.conf <<'EOF'
+interface=wlan0
+driver=nl80211
+ctrl_interface=/var/run/hostapd
+ssid=NX2000-ESP32
+hw_mode=g
+channel=6
+wpa=2
+wpa_passphrase=NxEsp32-783264
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+EOF
+
+    cat > /tmp/dhcpd.conf <<'EOF'
+start 192.168.0.30
+end 192.168.0.40
+interface wlan0
+max_leases 10
+lease_file /tmp/nx2000-ap.leases
+pidfile /var/run/udhcpd.pid
+option subnet 255.255.255.0
+option router 192.168.0.1
+EOF
+
+    : > /tmp/nx2000-ap.leases
+    echo "[wifi] starting access point"
+    rfkill unblock wlan || :
+    timeout -t 25 /usr/bin/wlan.sh start_softap 00 0x406a
+    ifconfig wlan0 192.168.0.1 netmask 255.255.255.0 up
+    echo "[wifi] starting DHCP"
+    /usr/sbin/udhcpd /tmp/dhcpd.conf
+    kill -0 "$(cat /var/run/hostapd.pid)"
+    kill -0 "$(cat /var/run/udhcpd.pid)"
+
+    # MultiNX uses the NX2000 BusyBox inetd Telnet shell and HTTP photo listing.
+    mkdir -p /dev/pts
+    if ! grep -q ' /dev/pts ' /proc/mounts; then
+        mount -t devpts none /dev/pts
+    fi
+    printf '%s\n' '192.168.0.1:23 stream tcp nowait root telnet telnetd -i -l /bin/bash' \
+        > /tmp/nx2000-multinx.inetd
+    echo "[wifi] starting MultiNX services"
+    inetd /tmp/nx2000-multinx.inetd
+    httpd -p 192.168.0.1:80 -h /mnt/mmc
+) </dev/null >> "$wifi_log" 2>&1 &
+
+# Mount clean LiveView .edj + clean nx_style.edj (transparent button_circle for invisible [MF+] hitbox)
+# + lightweight (~10 KB) transparent [MF+] & Leica EVF PNGs SYNCHRONOUSLY from RAM (/tmp)
+# BEFORE di-camera-app loads/caches them!
+EDJ_SD="/mnt/mmc/slp_edc_liveview.edj"
+EDJ_TMP="/tmp/slp_edc_liveview.edj"
+EDJ_DST="/usr/share/edje/di-camera-app-nx2000/slp_edc_liveview.edj"
+if [ -f "$EDJ_SD" ] && [ -f "$EDJ_DST" ]; then
+    cp "$EDJ_SD" "$EDJ_TMP" 2>>"$LOG"
+    if ! grep -q " $EDJ_DST " /proc/mounts 2>/dev/null; then
+        if mount --bind "$EDJ_TMP" "$EDJ_DST" 2>>"$LOG"; then
+            echo "clean LV edj bind-mounted from /tmp" >> "$LOG"
+        else
+            echo "clean LV edj bind-mount skipped" >> "$LOG"
+        fi
+    fi
+fi
+
+STYLE_SD="/mnt/mmc/nx_style_clean.edj"
+STYLE_TMP="/tmp/nx_style_clean.edj"
+STYLE_DST="/usr/share/edje/di-camera-app-nx2000/nx_style.edj"
+if [ -f "$STYLE_SD" ] && [ -f "$STYLE_DST" ]; then
+    cp "$STYLE_SD" "$STYLE_TMP" 2>>"$LOG"
+    if ! grep -q " $STYLE_DST " /proc/mounts 2>/dev/null; then
+        if mount --bind "$STYLE_TMP" "$STYLE_DST" 2>>"$LOG"; then
+            echo "clean nx_style.edj bind-mounted from /tmp" >> "$LOG"
+        else
+            echo "clean nx_style.edj bind-mount skipped" >> "$LOG"
+        fi
+    fi
+fi
+
+SRC_CMN="/mnt/mmc/leica_ui/images/03.Common"
+TMP_CMN="/tmp/m11_cmn"
+DST_CMN="/usr/share/edje/di-camera-app-nx2000/images/03.Common"
+if [ -d "$SRC_CMN" ] && [ -d "$DST_CMN" ]; then
+    mkdir -p "$TMP_CMN"
+    for f in "$SRC_CMN"/03_left_btn_MF_*.png \
+             "$SRC_CMN"/03_left_btn_nor.png "$SRC_CMN"/03_left_btn_sel.png \
+             "$SRC_CMN"/03_left_btn_tou.png "$SRC_CMN"/03_left_btn_dim.png \
+             "$SRC_CMN"/03_left_btn_touch_*.png "$SRC_CMN"/03_left_btn_toushaf_*.png \
+             "$SRC_CMN"/03_left_btn_touchoff_*.png "$SRC_CMN"/03_left_btn_touchcancel_*.png \
+             "$SRC_CMN"/03_left_btn_touchshot_*.png "$SRC_CMN"/03_left_btn_tracking_*.png \
+             "$SRC_CMN"/03_left_btn_caf_*.png \
+             "$SRC_CMN"/03_indicator_EVF*.png; do
+        [ -f "$f" ] || continue
+        bn="${f##*/}"
+        if [ -f "$DST_CMN/$bn" ]; then
+            cp "$f" "$TMP_CMN/$bn" 2>/dev/null && \
+                mount --bind "$TMP_CMN/$bn" "$DST_CMN/$bn" 2>/dev/null
+        fi
+    done
+    echo "lightweight 03.Common PNGs bind-mounted synchronously" >> "$LOG"
+fi
+
+BIN_SD="/mnt/mmc/leica_m11"
+BIN_TMP="/tmp/leica_m11"
+if [ -f "$BIN_SD" ]; then
+    cp "$BIN_SD" "$BIN_TMP" 2>>"$LOG"
+    chmod 755 "$BIN_TMP" 2>>"$LOG"
+    echo "copied to $BIN_TMP" >> "$LOG"
+    # Close SD card log BEFORE spawning background runners so /mnt/mmc stays 100% unpinned!
+    (
+        export DISPLAY=":0"
+        export LC_ALL=C
+        echo "[boot] waiting for X11 DISPLAY=:0..."
+        i=0
+        until xset q >/dev/null 2>&1; do
+            i=$((i + 1))
+            if [ "$i" -ge 100 ]; then
+                echo "[boot] ERROR: X11 not ready after 20s"
+                break
+            fi
+            usleep 100000
+        done
+        j=0
+        until xwininfo -root -tree 2>/dev/null | grep -q "di-camera-app"; do
+            j=$((j + 1))
+            [ "$j" -ge 40 ] && break
+            usleep 100000
+        done
+        usleep 200000
+        echo "[boot] exec $BIN_TMP (i=$i j=$j)"
+        attempts=0
+        while [ "$attempts" -lt 5 ]; do
+            attempts=$((attempts + 1))
+            echo "[boot] launch attempt=$attempts"
+            "$BIN_TMP" &
+            app_pid=$!
+            (
+                sleep 8
+                tail -c 8192 /tmp/m11-app.log /tmp/m11-wifi.log > /mnt/mmc/M11-START.TXT
+            ) </dev/null >/dev/null 2>&1 &
+            wait "$app_pid"
+            rc=$?
+            echo "[boot] overlay exited rc=$rc"
+            tail -c 8192 /tmp/m11-app.log /tmp/m11-wifi.log > /mnt/mmc/M11-START.TXT
+            [ "$rc" -eq 0 ] && break
+            sleep 3
+        done
+    ) </dev/null >/tmp/m11-app.log 2>&1 &
+    echo "runner spawned pid=$! (runtime log -> /tmp/m11-app.log)" >> "$LOG"
+else
+    echo "ERROR: $BIN_SD not found" >> "$LOG"
+fi
+
+echo "=== Boot script finished cleanly ===" >> "$LOG"
+exit 0

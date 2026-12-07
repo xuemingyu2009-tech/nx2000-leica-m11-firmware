@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>NX2000 Web Remote · ESP32-S3</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #181c23;
+    --card2: #202631;
+    --border: #2c3444;
+    --text: #eef2f7;
+    --muted: #8b95a7;
+    --accent: #3b82f6;
+    --danger: #ef4444;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 12px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .between { justify-content: space-between; }
+  h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: 0.2px; }
+  h2 { font-size: 13px; margin: 0 0 8px 0; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
+    background: var(--card2); border: 1px solid var(--border);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.err { background: var(--danger); }
+  input, select, button {
+    font: inherit; color: var(--text); background: var(--card2);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
+    outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  button {
+    cursor: pointer; font-weight: 500; transition: transform .06s, background .15s;
+    user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  button:active { transform: scale(0.97); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button.ok { background: #16a34a; border-color: #16a34a; color: #fff; }
+  button.ghost { background: transparent; }
+  button.sm { padding: 5px 10px; font-size: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+
+  .screen-box {
+    position: relative; width: 100%; aspect-ratio: 800 / 480;
+    background: #07080a; border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden; display: flex; align-items: center; justify-content: center;
+    cursor: crosshair;
+  }
+  .screen-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .screen-placeholder { color: var(--muted); font-size: 13px; text-align: center; padding: 16px; }
+  .touch-ring {
+    position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px;
+    border: 2px solid #facc15; border-radius: 50%; pointer-events: none;
+    animation: ping .6s ease-out forwards;
+  }
+  @keyframes ping { from { transform: scale(0.6); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+
+  .shutter-bar { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 8px; margin-top: 10px; }
+  .shutter-btn { padding: 14px 10px; font-size: 15px; font-weight: 600; border-radius: 10px; }
+
+  .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+  .param-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: var(--muted); }
+
+  .dpad {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    max-width: 240px; margin: 0 auto 10px auto;
+  }
+  .keys-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .chip {
+    padding: 4px 8px; border-radius: 6px; font-size: 12px;
+    background: var(--card2); border: 1px solid var(--border); cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); }
+  pre {
+    background: #090b0e; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; margin: 8px 0 0 0; font-size: 12px; max-height: 180px;
+    overflow: auto; white-space: pre-wrap; word-break: break-all; color: #cbd5e1;
+  }
+  .hidden { display: none; }
+  #toast {
+    position: fixed; bottom: 16px; right: 16px; background: #1e293b; color: #fff;
+    border: 1px solid var(--border); padding: 10px 14px; border-radius: 10px;
+    font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 99;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Header -->
+  <div class="card row between">
+    <div class="row">
+      <h1>Samsung NX2000 Remote</h1>
+      <span class="badge"><span id="telDot" class="dot"></span><span id="telText">未连接</span></span>
+    </div>
+    <div class="row">
+      <span class="badge" id="ipBadge">AP: 192.168.4.1</span>
+      <button class="sm" onclick="toggleWifi()">Wi-Fi 设置</button>
+    </div>
+  </div>
+
+  <!-- Wi-Fi STA Config Drawer -->
+  <div id="wifiCard" class="card hidden">
+    <h2>ESP32 Wi-Fi 配置 (AP+STA 双模)</h2>
+    <div class="row" style="margin-bottom:6px;color:var(--muted);font-size:12px;">
+      <span>提示：相机可直接连 ESP32 热点 <b>NX2000-Remote</b> (密码 <b>nx2000remote</b>)，或让 ESP32 与相机同时连入同一个路由器/手机热点。</span>
+    </div>
+    <div class="row">
+      <input id="staSsid" placeholder="路由器/热点 SSID" style="flex:1;min-width:140px;">
+      <input id="staPass" type="password" placeholder="Wi-Fi 密码" style="flex:1;min-width:140px;">
+      <button class="primary" onclick="saveWifi()">保存并连接</button>
+    </div>
+  </div>
+
+  <!-- Camera Connection -->
+  <div class="card">
+    <div class="row">
+      <input id="camIp" placeholder="相机 IP (如 192.168.4.2)" style="flex:1;min-width:160px;">
+      <button onclick="scanHosts()">扫描相机</button>
+      <button class="primary" onclick="connectCam()">连接</button>
+      <button onclick="disconnectCam()">断开</button>
+    </div>
+    <div id="hostChips" class="chips"></div>
+  </div>
+
+  <!-- 8421 Physical Shutter Knob -->
+  <div class="card row between">
+    <div class="row">
+      <h2 style="margin:0;">8421 快门拨盘</h2>
+      <span class="badge" id="knobPosBadge" style="font-family:monospace;">-- (----)</span>
+      <span class="badge" id="knobLabelBadge" style="color:#facc15;font-weight:600;">--</span>
+    </div>
+    <div class="row">
+      <label class="row" style="gap:5px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="knobAuto" checked onchange="toggleKnobAuto()"> 自动同步相机
+      </label>
+      <button class="sm primary" onclick="applyKnobNow()">立即同步</button>
+    </div>
+  </div>
+
+  <!-- Main Grid -->
+  <div class="grid2">
+    <!-- Left: Screen Mirror & Shutter -->
+    <div class="card">
+      <div class="row between" style="margin-bottom:8px;">
+        <h2 style="margin:0;">取景器截屏 / 触摸对焦</h2>
+        <div class="row">
+          <select id="autoRefresh" class="sm" style="padding:4px 8px;font-size:12px;" onchange="setAutoRefresh()">
+            <option value="0">自动刷新: 关</option>
+            <option value="1500">1.5秒</option>
+            <option value="3000">3秒</option>
+          </select>
+          <button class="sm" onclick="refreshScreen()">刷新画面</button>
+          <button class="sm" onclick="loadLatestPhoto()">最新照片</button>
+        </div>
+      </div>
+
+      <div id="screenBox" class="screen-box" onclick="onScreenTouch(event)">
+        <img id="screenImg" class="hidden" alt="NX2000 Screen">
+        <div id="screenPlaceholder" class="screen-placeholder">
+          连接相机后点击「刷新画面」获取实时屏幕截图<br>点击画面任意位置可触发触摸对焦 (800×480)
+        </div>
+      </div>
+
+      <div class="shutter-bar">
+        <button class="shutter-btn" onmousedown="sendKey('s1_push')" onmouseup="sendKey('s1_release')" ontouchstart="sendKey('s1_push')" ontouchend="sendKey('s1_release')">半按对焦 (AF)</button>
+        <button class="shutter-btn danger" onclick="sendKey('shot')">拍照 (AF + 快门)</button>
+        <button class="shutter-btn" onclick="sendKey('rec')">录影 (REC)</button>
+      </div>
+    </div>
+
+    <!-- Right: Mode, Exposure & Keys -->
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <!-- Mode & Exposure -->
+      <div class="card">
+        <div class="row between" style="margin-bottom:8px;">
+          <h2 style="margin:0;">拍摄模式与曝光 (prefman)</h2>
+          <div class="row">
+            <button class="sm" onclick="readParams()">读取</button>
+            <button class="sm primary" onclick="applyParams()">应用</button>
+          </div>
+        </div>
+        <div class="modes">
+          <button class="sm" onclick="setMode('m')">M</button>
+          <button class="sm" onclick="setMode('s')">S</button>
+          <button class="sm" onclick="setMode('a')">A</button>
+          <button class="sm" onclick="setMode('p')">P</button>
+          <button class="sm" onclick="setMode('smart')">Smart</button>
+          <button class="sm" onclick="setMode('movie')">Movie</button>
+          <button class="sm" onclick="setMode('scene')">Scene</button>
+          <button class="sm" onclick="setMode('magic')">Magic</button>
+        </div>
+        <div class="param-grid">
+          <div class="field">
+            <label>光圈 (Aperture)</label>
+            <select id="selFn"></select>
+          </div>
+          <div class="field">
+            <label>快门 (Shutter)</label>
+            <select id="selSs"></select>
+          </div>
+          <div class="field">
+            <label>ISO</label>
+            <select id="selIso"></select>
+          </div>
+          <div class="field">
+            <label>曝光补偿 (EV)</label>
+            <select id="selEv"></select>
+          </div>
+        </div>
+      </div>
+
+      <!-- D-Pad & Keys -->
+      <div class="card">
+        <h2>机身按键与拨盘</h2>
+        <div class="dpad">
+          <button class="sm" onclick="sendKey('jog_ccw')">↺ Jog-</button>
+          <button class="sm" onclick="sendKey('up')">▲</button>
+          <button class="sm" onclick="sendKey('jog_cw')">↻ Jog+</button>
+          <button class="sm" onclick="sendKey('left')">◀</button>
+          <button class="sm primary" onclick="sendKey('ok')">OK</button>
+          <button class="sm" onclick="sendKey('right')">▶</button>
+          <button class="sm" onclick="sendKey('back')">返回</button>
+          <button class="sm" onclick="sendKey('down')">▼</button>
+          <button class="sm" onclick="sendKey('del')">删除</button>
+        </div>
+        <div class="keys-grid">
+          <button class="sm" onclick="sendKey('menu')">MENU</button>
+          <button class="sm" onclick="sendKey('fn')">Fn</button>
+          <button class="sm" onclick="sendKey('end')">iFn</button>
+          <button class="sm" onclick="sendKey('pb')">回放</button>
+          <button class="sm" onclick="sendKey('ev')">EV</button>
+          <button class="sm" onclick="sendKey('ael')">AEL</button>
+          <button class="sm" onclick="sendKey('shutter')">直接快门</button>
+          <button class="sm" onclick="sendKey('s1_release')">释放AF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Telnet Console -->
+  <div class="card">
+    <h2>Telnet 调试终端</h2>
+    <div class="row">
+      <input id="rawCmd" placeholder="输入 NX2000 shell 命令 (例如: uname -a)" style="flex:1;" onkeydown="if(event.key==='Enter')sendRaw()">
+      <button class="primary" onclick="sendRaw()">发送</button>
+    </div>
+    <pre id="cmdOut">等待命令...</pre>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const FN_LIST = [
+  ["F2.4",41],["F2.8",48],["F3.2",53],["F3.5",58],["F4.0",64],["F4.5",69],["F5.0",75],
+  ["F5.6",80],["F6.3",85],["F7.1",91],["F8.0",96],["F9.0",101],["F10",107],["F11",112],
+  ["F13",117],["F14",123],["F16",128],["F18",133],["F20",139],["F22",144]
+];
+const SS_LIST = [
+  ["Bulb",-80],["30\"",-80],["25\"",-75],["20\"",-69],["15\"",-64],["13\"",-59],["10\"",-53],
+  ["8\"",-48],["6\"",-43],["5\"",-37],["4\"",-32],["3\"",-27],["2.5\"",-21],["2\"",-16],
+  ["1.6\"",-11],["1.3\"",-5],["1\"",0],["0.8\"",5],["0.6\"",11],["0.5\"",16],["0.4\"",21],
+  ["0.3\"",27],["1/4",32],["1/5",37],["1/6",43],["1/8",48],["1/10",53],["1/13",59],
+  ["1/15",64],["1/20",69],["1/25",75],["1/30",80],["1/40",85],["1/50",91],["1/60",96],
+  ["1/80",101],["1/100",107],["1/125",112],["1/160",117],["1/200",123],["1/250",128],
+  ["1/320",133],["1/400",139],["1/500",144],["1/640",149],["1/800",155],["1/1000",160],
+  ["1/1250",165],["1/1600",171],["1/2000",176],["1/2500",181],["1/3200",187],["1/4000",192],
+  ["1/5000",197],["1/6000",202]
+];
+const ISO_LIST = ["AUTO","100","200","400","800","1600","3200","6400","12800","25600"];
+const EV_LIST = ["-3.0","-2.6","-2.3","-2.0","-1.6","-1.3","-1.0","-0.6","-0.3","0.0","+0.3","+0.6","+1.0","+1.3","+1.6","+2.0","+2.3","+2.6","+3.0"];
+
+function initSelects() {
+  const fn = document.getElementById('selFn');
+  FN_LIST.forEach(([n,v]) => fn.add(new Option(n, v)));
+  const ss = document.getElementById('selSs');
+  SS_LIST.forEach(([n,v]) => ss.add(new Option(n, v)));
+  const iso = document.getElementById('selIso');
+  ISO_LIST.forEach((n,i) => iso.add(new Option(n, i)));
+  const ev = document.getElementById('selEv');
+  EV_LIST.forEach((n,i) => ev.add(new Option(n, i)));
+  ev.value = 9;
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+async function api(url, method='GET', body=null) {
+  const opt = { method, headers: {} };
+  if (body) {
+    opt.headers['Content-Type'] = 'application/json';
+    opt.body = JSON.stringify(body);
+  }
+  const r = await fetch(url, opt);
+  return r.json();
+}
+
+function toggleWifi() {
+  document.getElementById('wifiCard').classList.toggle('hidden');
+}
+
+async function saveWifi() {
+  const ssid = document.getElementById('staSsid').value.trim();
+  const pass = document.getElementById('staPass').value;
+  const res = await api('/api/wifi', 'POST', { ssid, pass });
+  toast(res.msg || 'Wi-Fi 已保存');
+  setTimeout(refreshStatus, 2500);
+}
+
+async function refreshStatus() {
+  try {
+    const s = await api('/api/status');
+    const dot = document.getElementById('telDot');
+    const txt = document.getElementById('telText');
+    if (s.telnet.connected) {
+      dot.className = 'dot ok';
+      txt.textContent = '已连接 ' + s.telnet.ip;
+    } else {
+      dot.className = 'dot err';
+      txt.textContent = '未连接';
+    }
+    const camIpEl = document.getElementById('camIp');
+    if (!camIpEl.value && s.wifi.cam_ip) camIpEl.value = s.wifi.cam_ip;
+    if (!document.getElementById('staSsid').value && s.wifi.sta_ssid) {
+      document.getElementById('staSsid').value = s.wifi.sta_ssid;
+    }
+    let ipStr = 'AP: ' + s.wifi.ap_ip;
+    if (s.wifi.sta_connected) ipStr += ' | STA: ' + s.wifi.sta_ip;
+    document.getElementById('ipBadge').textContent = ipStr;
+
+    if (s.wifi.ap_clients && s.wifi.ap_clients.length > 0) {
+      const chips = document.getElementById('hostChips');
+      if (!chips.dataset.scanned) {
+        chips.innerHTML = '';
+        s.wifi.ap_clients.forEach(c => {
+          const btn = document.createElement('span');
+          btn.className = 'chip';
+          btn.textContent = '热点设备: ' + c.ip;
+          btn.onclick = () => { camIpEl.value = c.ip; };
+          chips.appendChild(btn);
+        });
+      }
+    }
+    if (s.knob) {
+      const hex = s.knob.pos.toString(16).toUpperCase();
+      const bin = s.knob.pos.toString(2).padStart(4, '0');
+      document.getElementById('knobPosBadge').textContent = '档位 ' + hex + ' (' + bin + ')';
+      document.getElementById('knobLabelBadge').textContent = s.knob.label;
+      document.getElementById('knobAuto').checked = !!s.knob.auto_apply;
+    }
+  } catch (e) {}
+}
+
+async function toggleKnobAuto() {
+  const auto_apply = document.getElementById('knobAuto').checked;
+  await api('/api/knob', 'POST', { auto_apply });
+  toast(auto_apply ? '已开启拨盘自动同步' : '已关闭拨盘自动同步');
+}
+
+async function applyKnobNow() {
+  const res = await api('/api/knob', 'POST', { apply_now: true });
+  toast(res.msg || (res.ok ? '已同步拨盘快门' : '同步失败'));
+}
+
+async function scanHosts() {
+  toast('正在扫描 Telnet (23端口)...');
+  const res = await api('/api/scan');
+  const chips = document.getElementById('hostChips');
+  chips.dataset.scanned = '1';
+  chips.innerHTML = '';
+  if (!res.hosts || res.hosts.length === 0) {
+    toast('未发现开放 23 端口的相机');
+    return;
+  }
+  res.hosts.forEach(ip => {
+    const btn = document.createElement('span');
+    btn.className = 'chip';
+    btn.textContent = '发现相机: ' + ip;
+    btn.onclick = () => { document.getElementById('camIp').value = ip; connectCam(); };
+    chips.appendChild(btn);
+  });
+  toast('发现 ' + res.hosts.length + ' 台设备');
+}
+
+async function connectCam() {
+  const ip = document.getElementById('camIp').value.trim();
+  if (!ip) return toast('请输入相机 IP');
+  toast('正在连接 ' + ip + '...');
+  const res = await api('/api/connect', 'POST', { ip });
+  toast(res.msg || (res.ok ? '已连接' : '连接失败'));
+  refreshStatus();
+  if (res.ok) readParams();
+}
+
+async function disconnectCam() {
+  await api('/api/disconnect', 'POST', {});
+  toast('已断开');
+  refreshStatus();
+}
+
+async function sendKey(key) {
+  const res = await api('/api/key', 'POST', { key });
+  if (!res.ok) toast(res.msg || '发送失败');
+}
+
+async function setMode(mode) {
+  const res = await api('/api/mode', 'POST', { mode });
+  toast(res.ok ? ('模式: ' + mode.toUpperCase()) : (res.msg || '失败'));
+}
+
+function showImg(url) {
+  const img = document.getElementById('screenImg');
+  const ph = document.getElementById('screenPlaceholder');
+  img.onload = () => { img.classList.remove('hidden'); ph.classList.add('hidden'); };
+  img.onerror = () => { toast('图片加载失败'); };
+  img.src = url;
+}
+
+function refreshScreen() {
+  showImg('/api/screenshot.bmp?t=' + Date.now());
+}
+
+let autoTimer = null;
+function setAutoRefresh() {
+  clearInterval(autoTimer);
+  const ms = parseInt(document.getElementById('autoRefresh').value, 10);
+  if (ms > 0) {
+    refreshScreen();
+    autoTimer = setInterval(refreshScreen, ms);
+  }
+}
+
+async function loadLatestPhoto() {
+  toast('查询最新照片...');
+  const res = await api('/api/latest_photo');
+  if (res.ok && res.path) {
+    showImg('/api/photo?path=' + encodeURIComponent(res.path) + '&t=' + Date.now());
+  } else {
+    toast('未找到照片或未连接');
+  }
+}
+
+async function onScreenTouch(ev) {
+  const box = document.getElementById('screenBox');
+  const rect = box.getBoundingClientRect();
+  const x = Math.round(((ev.clientX - rect.left) / rect.width) * 800);
+  const y = Math.round(((ev.clientY - rect.top) / rect.height) * 480);
+
+  const ring = document.createElement('div');
+  ring.className = 'touch-ring';
+  ring.style.left = (ev.clientX - rect.left) + 'px';
+  ring.style.top = (ev.clientY - rect.top) + 'px';
+  box.appendChild(ring);
+  setTimeout(() => ring.remove(), 650);
+
+  const res = await api('/api/touch', 'POST', { x, y });
+  if (!res.ok) toast(res.msg || '触摸失败');
+}
+
+function selectNearest(sel, val) {
+  let bestIdx = 0, bestDiff = Infinity;
+  for (let i = 0; i < sel.options.length; i++) {
+    const d = Math.abs(parseInt(sel.options[i].value, 10) - val);
+    if (d < bestDiff) { bestDiff = d; bestIdx = i; }
+  }
+  sel.selectedIndex = bestIdx;
+}
+
+async function readParams() {
+  const res = await api('/api/params');
+  if (!res.ok) return toast('读取参数失败');
+  selectNearest(document.getElementById('selFn'), res.fn_val);
+  selectNearest(document.getElementById('selSs'), res.shutter_val);
+  document.getElementById('selIso').value = res.iso_idx;
+  document.getElementById('selEv').value = res.ev_idx;
+  toast('已读取相机参数');
+}
+
+async function applyParams() {
+  const body = {
+    fn_val: parseInt(document.getElementById('selFn').value, 10),
+    shutter_val: parseInt(document.getElementById('selSs').value, 10),
+    iso_idx: parseInt(document.getElementById('selIso').value, 10),
+    ev_idx: parseInt(document.getElementById('selEv').value, 10)
+  };
+  toast('正在应用参数...');
+  const res = await api('/api/params', 'POST', body);
+  toast(res.ok ? '参数已应用' : '应用失败');
+}
+
+async function sendRaw() {
+  const el = document.getElementById('rawCmd');
+  const cmd = el.value.trim();
+  if (!cmd) return;
+  const res = await api('/api/cmd', 'POST', { cmd });
+  document.getElementById('cmdOut').textContent = res.out || (res.ok ? '(无输出)' : '命令失败');
+  el.value = '';
+}
+
+initSelects();
+refreshStatus();
+setInterval(refreshStatus, 1000);
+</script>
+</body>
+</html>
