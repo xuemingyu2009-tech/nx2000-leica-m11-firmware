@@ -669,30 +669,30 @@ static void render_gps_screen(const CamState *st) {
     fill_rect(0, 0, LW, LH, C_BLACK);
     draw_top_header(st, "GPS LOCATION", 1);
 
-    /* Top-bar [ SEARCH ] button (x=422..546, y=6..42) to trigger ATGM336H GPS+BDS search */
+    /* Top-bar [ SEARCH ] button (x=404..528, y=6..42) to trigger ATGM336H GPS+BDS search */
     uint32_t sb_bg   = g_gps.search_pulse ? C_SLATE : C_TILE_BG;
     uint32_t sb_edge = g_gps.search_pulse ? C_GREEN : (g_gps.sleeping ? C_DIM : C_SLATE_EDGE);
     uint32_t sb_fg   = g_gps.search_pulse ? C_GREEN : (g_gps.sleeping ? C_DIM : C_WHITE);
-    fill_round_rect(422, 6, 124, 36, 8, sb_bg, sb_edge, 1);
-    draw_text_center_v(484, 24, g_gps.search_pulse ? "SEARCHING" : "SEARCH", 2, sb_fg);
+    fill_round_rect(404, 6, 124, 36, 8, sb_bg, sb_edge, 1);
+    draw_text_center_v(466, 24, g_gps.search_pulse ? "SEARCHING" : "SEARCH", 2, sb_fg);
 
-    /* Top-bar compact fix status badge (right-aligned left of battery) */
+    /* Top-bar compact fix status badge (right-aligned cleanly left of 100% battery) */
     char badge[24], nb[12];
     if (g_gps.sleeping) {
-        draw_text_right(654, 19, "SLEEPING", 1, C_AMBER);
+        draw_text_right(638, 19, "SLEEPING", 1, C_AMBER);
     } else if (g_gps.fix) {
         str_copy(badge, "FIX ", sizeof(badge));
         int_to_str(g_gps.sats, nb);
         str_cat(badge, nb, sizeof(badge));
         str_cat(badge, " SAT", sizeof(badge));
-        draw_text_right(654, 19, badge, 1, C_GREEN);
+        draw_text_right(638, 19, badge, 1, C_GREEN);
     } else if (g_gps.link || g_gps.rx_cnt > 0) {
         str_copy(badge, "SEARCH ", sizeof(badge));
         int_to_str(g_gps.vis_sats, nb);
         str_cat(badge, nb, sizeof(badge));
-        draw_text_right(654, 19, badge, 1, C_GRAY);
+        draw_text_right(638, 19, badge, 1, C_GRAY);
     } else {
-        draw_text_right(654, 19, "OFFLINE", 1, C_DIM);
+        draw_text_right(638, 19, "OFFLINE", 1, C_DIM);
     }
 
     /* 1. Main Cold Leica Map Card (x=31..769, y=60..346, 738x286) */

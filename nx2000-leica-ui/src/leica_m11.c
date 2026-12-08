@@ -2443,11 +2443,11 @@ static void render_lens_list_screen(const CamState *st) {
     /* 2. Top Header + Left Section Heading */
     draw_top_header(st, "MANUAL LENS", 1);
     if (g_lens_active_idx >= 0) {
-        fill_round_rect(496, 8, 76, 32, 8, C_TILE_BG, C_TILE_EDGE, 1);
-        draw_text_center_v(534, 24, "EDIT", 1, C_GRAY);
+        fill_round_rect(478, 8, 76, 32, 8, C_TILE_BG, C_TILE_EDGE, 1);
+        draw_text_center_v(516, 24, "EDIT", 1, C_GRAY);
     }
-    fill_round_rect(580, 8, 76, 32, 8, C_TILE_BG, C_TILE_EDGE, 1);
-    draw_text_center_v(618, 24, "NEW", 1, C_GRAY);
+    fill_round_rect(562, 8, 76, 32, 8, C_TILE_BG, C_TILE_EDGE, 1);
+    draw_text_center_v(600, 24, "NEW", 1, C_GRAY);
 
     draw_text(31, 56, "Lens profiles", 3, C_WHITE);
     draw_text(31, 86, "Manual M-mount presets & EXIF", 1, C_DIM);
@@ -6332,13 +6332,13 @@ void arm_main(void) {
             if (view_mode == VIEW_FULL && page == PAGE_LIST) {
                 if (g_list_kind == LIST_LENS) {
                     if (etype == 4) {
-                        if (g_lens_active_idx >= 0 && hit_box(lx, ly, 492, 0, 84, 52)) {
+                        if (g_lens_active_idx >= 0 && hit_box(lx, ly, 474, 0, 84, 52)) {
                             lens_begin_edit(g_lens_active_idx);
                             page = PAGE_LENS;
                             enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
                             continue;
                         }
-                        if (hit_box(lx, ly, 578, 0, 84, 52)) {
+                        if (hit_box(lx, ly, 558, 0, 84, 52)) {
                             lens_begin_add();
                             page = PAGE_LENS;
                             enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
@@ -7051,7 +7051,7 @@ void arm_main(void) {
                 }
             } else if (page == PAGE_GPS) {
                 /* Top-bar [ SEARCH ] button triggers ATGM336H GPS+BDS dual-mode hot-start search */
-                if (hit_box(lx, ly, 420, 0, 128, 52) && !g_gps.sleeping) {
+                if (hit_box(lx, ly, 402, 0, 128, 52) && !g_gps.sleeping) {
                     gps_request_search();
                     gps_search_pulse_until = now + 2500;
                     gps_poll_file();
@@ -7130,7 +7130,7 @@ void arm_main(void) {
                     }
                 }
             } else if (page == PAGE_ROLL) {
-                if (hit_box(lx, ly, 534, 0, 140, 52)) {
+                if (hit_box(lx, ly, 508, 0, 136, 52)) {
                     g_film_set_return = PAGE_ROLL;
                     page = PAGE_FILM_SET;
                     enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);

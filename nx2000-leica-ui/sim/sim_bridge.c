@@ -390,13 +390,13 @@ void sim_touch(int etype, int lx, int ly) {
     if (g_sim.view_mode == VIEW_FULL && g_sim.page == PAGE_LIST) {
         if (g_list_kind == LIST_LENS) {
             if (etype == 4) {
-                if (g_lens_active_idx >= 0 && hit_box(lx, ly, 492, 0, 84, 52)) {
+                if (g_lens_active_idx >= 0 && hit_box(lx, ly, 474, 0, 84, 52)) {
                     lens_begin_edit(g_lens_active_idx);
                     g_sim.page = PAGE_LENS;
                     sim_set_event("Edit Lens Profile");
                     return;
                 }
-                if (hit_box(lx, ly, 578, 0, 84, 52)) {
+                if (hit_box(lx, ly, 558, 0, 84, 52)) {
                     lens_begin_add();
                     g_sim.page = PAGE_LENS;
                     sim_set_event("New Lens -> Manual Input");
@@ -813,7 +813,7 @@ void sim_touch(int etype, int lx, int ly) {
             sim_set_event("ESP32 SLEEPING -> Turn 8421 dial to wake");
         }
     } else if (g_sim.page == PAGE_GPS) {
-        if (hit_box(lx, ly, 420, 0, 128, 52) && !g_gps.sleeping) {
+        if (hit_box(lx, ly, 402, 0, 128, 52) && !g_gps.sleeping) {
             g_gps.search_pulse = !g_gps.search_pulse;
             g_gps.link = 1;
             if (g_gps.search_pulse) {
@@ -826,7 +826,7 @@ void sim_touch(int etype, int lx, int ly) {
                 g_gps.gps_vis = 9; g_gps.bd_vis = 7; g_gps.vis_sats = 16;
                 sim_set_event("GPS Locked -> GPS 5/9, BDS 3/7");
             }
-        } else if (hit_box(lx, ly, 556, 0, 114, 52)) {
+        } else if (hit_box(lx, ly, 536, 0, 114, 52)) {
             /* Cycle Fix -> Searching -> Sleeping -> Offline in simulator */
             g_gps.search_pulse = 0;
             if (g_gps.fix && !g_gps.sleeping) { g_gps.fix = 0; g_gps.link = 1; g_gps.gps_vis = 9; g_gps.bd_vis = 7; g_gps.vis_sats = 16; g_gps.sats = 0; g_gps.rx_cnt = 128; sim_set_event("GPS Demo -> Searching Satellites"); }
@@ -900,7 +900,7 @@ void sim_touch(int etype, int lx, int ly) {
             }
         }
     } else if (g_sim.page == PAGE_ROLL) {
-        if (hit_box(lx, ly, 534, 0, 140, 52)) {
+        if (hit_box(lx, ly, 508, 0, 136, 52)) {
             g_film_set_return = PAGE_ROLL;
             g_sim.page = PAGE_FILM_SET;
             sim_set_event("Opened Film Settings");

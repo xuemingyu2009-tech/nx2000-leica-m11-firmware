@@ -868,8 +868,8 @@ static void render_film_carousel_band(void) {
 }
 
 static void draw_film_settings_btn(void) {
-    fill_round_rect(544, 6, 124, 36, 8, C_TILE_BG, C_TILE_EDGE, 1);
-    draw_text_center_v(606, 24, "SETTINGS", 2, C_GRAY);
+    fill_round_rect(514, 6, 124, 36, 8, C_TILE_BG, C_TILE_EDGE, 1);
+    draw_text_center_v(576, 24, "SETTINGS", 2, C_GRAY);
 }
 
 static void render_film_screen(const CamState *st) {
@@ -1600,7 +1600,7 @@ static void render_prints_screen(const CamState *st) {
     int_to_str(g_roll_arch_cnt, nb);
     str_copy(cnt_s, nb, sizeof(cnt_s));
     str_cat(cnt_s, g_roll_arch_cnt == 1 ? " ROLL" : " ROLLS", sizeof(cnt_s));
-    draw_text_right(654, 19, cnt_s, 1, C_GRAY);
+    draw_text_right(638, 19, cnt_s, 1, C_GRAY);
 
     int total_pages = (g_roll_arch_cnt > 0) ? ((g_roll_arch_cnt + 2) / 3) : 1;
     if (g_roll_arch_page < 0) g_roll_arch_page = 0;
@@ -2193,9 +2193,9 @@ static void render_film_settings_screen(const CamState *st) {
         int_to_str(g_roll_count, nb); str_cat(rtag, nb, sizeof(rtag));
         str_cat(rtag, "/", sizeof(rtag));
         int_to_str(g_roll_exp, nb); str_cat(rtag, nb, sizeof(rtag));
-        draw_text_right(662, 20, rtag, 1, C_GRAY);
+        draw_text_right(638, 20, rtag, 1, C_GRAY);
     } else {
-        draw_text_right(662, 20, "NO ROLL", 1, C_DIM);
+        draw_text_right(638, 20, "NO ROLL", 1, C_DIM);
     }
 
     /* Original M-Film Heading + Subtitle on Left */
