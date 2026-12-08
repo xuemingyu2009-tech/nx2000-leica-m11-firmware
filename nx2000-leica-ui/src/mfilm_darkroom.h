@@ -28,36 +28,36 @@ static const MFilmLook MFILM_LOOKS[17] = {
     /* 0: Standard (Off) */
     { 0, 1000, {180,180,180}, {0,0,0}, {0,0,0}, {255,255,255},
       {1000,0,0, 0,1000,0, 0,0,1000}, 0, {30,59,11}, 0, 245, {255,70,16}, 0 },
-    /* 1: Kodak Portra 400 (warm skin, soft green->yellow, lifted creamy shadows, subtle halation) */
-    { 180, 880, {165,170,158}, {-120,0,90}, {8,7,7}, {247,243,234},
-      {1030,20,-10, -10,990,20, 0,25,955}, 0, {0,0,0}, 38, 232, {255,72,18}, 14 },
-    /* 2: Kodak Gold 200 (warm golden highlights, amber shift, sunny retro) */
-    { 120, 1100, {185,180,168}, {-180,-30,150}, {9,7,5}, {250,242,218},
-      {1060,30,-20, 10,995,-5, -20,20,920}, 0, {0,0,0}, 30, 234, {255,80,20}, 16 },
+    /* 1: Kodak Portra 400 (warm skin, soft green->yellow, lifted creamy shadows, clean highlights) */
+    { 150, 880, {166,170,162}, {-65,0,48}, {8,7,7}, {250,248,243},
+      {1025,18,-8, -8,992,16, 0,18,975}, 0, {0,0,0}, 10, 238, {255,140,80}, 14 },
+    /* 2: Kodak Gold 200 (warm golden tones, sunny retro without yellow-clipping overcast skies) */
+    { 100, 1100, {184,180,172}, {-110,-18,85}, {9,7,5}, {251,246,232},
+      {1050,24,-14, 8,995,-4, -14,16,950}, 0, {0,0,0}, 8, 240, {255,150,80}, 16 },
     /* 3: Kodak Ektar 100 (punchy reds & blues, crisp contrast, ultra-fine grain) */
-    { 0, 1260, {195,192,188}, {-40,0,40}, {6,5,6}, {250,247,242},
-      {1060,-20,-10, -15,1010,5, 10,-20,1050}, 0, {0,0,0}, 18, 238, {255,68,16}, 9 },
+    { 0, 1260, {195,192,188}, {-40,0,40}, {6,5,6}, {250,248,244},
+      {1060,-20,-10, -15,1010,5, 10,-20,1050}, 0, {0,0,0}, 6, 242, {255,120,60}, 9 },
     /* 4: Fujicolor Superia 400 (signature Fuji green shadows, cool-cyan foliage) */
-    { 80, 1060, {180,184,178}, {40,-85,0}, {6,10,9}, {245,248,242},
-      {975,15,10, 20,1025,15, 0,30,985}, 0, {0,0,0}, 34, 228, {255,150,115}, 20 },
+    { 80, 1060, {180,184,178}, {40,-85,0}, {6,10,9}, {246,249,245},
+      {975,15,10, 20,1025,15, 0,30,985}, 0, {0,0,0}, 10, 238, {255,160,125}, 20 },
     /* 5: Fujifilm Pro 400H (airy cyan-mint pastels, low contrast, lifted highlights) */
-    { 200, 860, {158,162,158}, {30,-60,-40}, {10,13,12}, {244,248,246},
-      {965,25,10, 15,1015,20, 10,35,985}, 0, {0,0,0}, 24, 235, {255,110,70}, 12 },
-    /* 6: Kodak Portra 800 (warm portraits, richer shadows, noticeable organic grain) */
-    { 150, 1040, {176,178,168}, {-140,-15,100}, {10,8,7}, {249,242,230},
-      {1045,25,-15, -5,995,10, -10,20,945}, 0, {0,0,0}, 42, 230, {255,70,18}, 24 },
+    { 180, 860, {158,162,158}, {30,-60,-40}, {10,13,12}, {246,249,248},
+      {965,25,10, 15,1015,20, 10,35,985}, 0, {0,0,0}, 8, 240, {255,150,110}, 12 },
+    /* 6: Kodak Portra 800 (warm portraits, richer shadows, noticeable organic grain, clean cream whites) */
+    { 130, 1040, {176,178,170}, {-85,-10,60}, {10,8,7}, {250,247,240},
+      {1040,20,-12, -5,995,10, -8,16,965}, 0, {0,0,0}, 14, 236, {255,120,60}, 24 },
     /* 7: Fujichrome Velvia 50 (deep slide contrast, ultra-vivid greens/magentas) */
     { -140, 1420, {238,238,238}, {0,0,-40}, {2,2,4}, {252,252,252},
-      {1050,-25,20, -20,1060,-15, 25,-15,1050}, 0, {0,0,0}, 10, 240, {255,70,20}, 7 },
+      {1050,-25,20, -20,1060,-15, 25,-15,1050}, 0, {0,0,0}, 6, 244, {255,120,70}, 7 },
     /* 8: Fujichrome Provia 100F (neutral balanced slide, clean crisp micro-contrast) */
     { -40, 1120, {205,205,205}, {0,0,-20}, {4,4,5}, {251,251,252},
-      {1010,-5,-5, -5,1015,0, 5,5,1025}, 0, {0,0,0}, 10, 242, {255,80,25}, 8 },
-    /* 9: Kodachrome 64 (iconic 70s magazine reds & warm yellows, deep blacks) */
-    { -60, 1160, {218,212,202}, {-90,-10,80}, {4,4,3}, {248,242,226},
-      {1075,15,-30, 5,990,-10, -25,10,955}, 0, {0,0,0}, 16, 238, {255,72,16}, 10 },
+      {1010,-5,-5, -5,1015,0, 5,5,1025}, 0, {0,0,0}, 6, 244, {255,130,80}, 8 },
+    /* 9: Kodachrome 64 (iconic 70s magazine reds & warm yellows, deep blacks, clean ivory whites) */
+    { -60, 1160, {218,212,204}, {-65,-8,52}, {4,4,3}, {250,247,238},
+      {1070,14,-25, 5,992,-8, -20,10,968}, 0, {0,0,0}, 6, 242, {255,120,60}, 10 },
     /* 10: Kodak Ektachrome E100 (cool clean slide highlights, crisp blues) */
     { -40, 1140, {208,208,210}, {30,0,-60}, {4,5,7}, {248,250,254},
-      {990,-10,15, -10,1010,10, 15,10,1040}, 0, {0,0,0}, 12, 240, {255,80,30}, 9 },
+      {990,-10,15, -10,1010,10, 15,10,1040}, 0, {0,0,0}, 6, 244, {255,130,85}, 9 },
     /* 11: Kodak Tri-X 400 (red-weighted dramatic sky, punchy street B&W, rich grain) */
     { 0, 0, {210,210,210}, {60,60,60}, {5,5,5}, {248,248,248},
       {1000,0,0, 0,1000,0, 0,0,1000}, 1, {42,48,10}, 15, 236, {255,255,255}, 34 },
@@ -72,10 +72,10 @@ static const MFilmLook MFILM_LOOKS[17] = {
       {1000,0,0, 0,1000,0, 0,0,1000}, 1, {34,56,10}, 20, 232, {255,255,255}, 44 },
     /* 15: CineStill 800T (tungsten cool-teal shadows, signature 2-tier ruby-red halation glow!) */
     { 0, 1020, {185,185,176}, {45,-15,-110}, {5,9,14}, {248,244,240},
-      {970,10,15, 10,1000,25, 15,35,1065}, 0, {0,0,0}, 150, 200, {255,68,8}, 24 },
+      {970,10,15, 10,1000,25, 15,35,1065}, 0, {0,0,0}, 155, 220, {255,68,8}, 24 },
     /* 16: CineStill 400T (soft cinema contrast, cool shadows + warm cinema halation) */
     { 40, 960, {175,175,168}, {-20,0,-50}, {6,9,12}, {248,244,238},
-      {1010,10,0, 5,1000,15, 5,25,1030}, 0, {0,0,0}, 95, 208, {255,68,16}, 20 }
+      {1010,10,0, 5,1000,15, 5,25,1030}, 0, {0,0,0}, 95, 226, {255,68,16}, 20 }
 };
 
 /* ---- 1. Minimal Freestanding 1/4-Scale (2x2 Block IDCT) Baseline JPEG Decoder ---- */
@@ -803,8 +803,9 @@ static void mfilm_apply_look_rgb(uint8_t *rgb, int w, int h, int stock_idx,
                         if (gg > 255) gg = 255;
                         if (gb > 255) gb = 255;
                         /* Screen blend: blooms vividly into dark shadows while preserving crisp white light cores;
-                         * slightly suppresses blue flare under strong red halation so cool LEDs glow scarlet-orange, not magenta! */
-                        if (hr_in > (hb_in << 2) && b < 220) {
+                         * on cinema red-halation stocks only, gently suppress blue flare in darker pixels so cool LEDs
+                         * glow scarlet-orange instead of magenta, while NEVER yellowing bright overcast daylight skies! */
+                        if (eff_hal_str >= 60 && hr_in > (hb_in << 2) && r < 185 && g < 185 && b < 190) {
                             b -= (b * gr) >> 9;
                             if (b < 0) b = 0;
                         }
