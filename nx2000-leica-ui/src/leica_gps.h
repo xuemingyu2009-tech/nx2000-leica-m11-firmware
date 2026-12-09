@@ -664,6 +664,22 @@ static void draw_esp_sleep_toast(void) {
     draw_text_center_v(412, 437, "ESP32 SLEEPING  -  TURN DIAL TO WAKE", 2, C_WHITE);
 }
 
+/* Partial-update helper: redraw ONLY the top-right ESP32 uptime pill inside the GPS map canvas */
+static void draw_gps_uptime_pill(void) {
+    uint32_t live_up = gps_live_esp_uptime_sec();
+    if (g_esp_up_valid || live_up > 0u) {
+        char up_hms[24], up_pill[32];
+        gps_fmt_hms(live_up, up_hms, sizeof(up_hms));
+        str_copy(up_pill, "ESP ", sizeof(up_pill));
+        str_cat(up_pill, up_hms, sizeof(up_pill));
+        int uw = text_width(up_pill, 1) + 20;
+        if (uw < 112) uw = 112;
+        int ux = 40 + WMAP_W - 13 - uw;
+        fill_round_rect(ux, 72, uw, 24, 6, 0xFF10151Cu, g_gps.sleeping ? C_AMBER : 0xFF2D3844u, 1);
+        draw_text_center_v(ux + (uw >> 1), 84, up_pill, 1, g_gps.sleeping ? C_AMBER : C_GRAY);
+    }
+}
+
 static void render_gps_screen(const CamState *st) {
     wmap_ensure_decoded();
     fill_rect(0, 0, LW, LH, C_BLACK);
@@ -990,17 +1006,7 @@ static void render_gps_screen(const CamState *st) {
     draw_text_center_v(44 + ((hud_w + 10) >> 1), 84, sat_hud, 1, g_gps.fix && !g_gps.sleeping ? C_WHITE : C_GRAY);
 
     /* Symmetric top-right ESP32 uptime pill inside map canvas */
-    uint32_t live_up = gps_live_esp_uptime_sec();
-    if (g_esp_up_valid || live_up > 0u) {
-        char up_hms[24], up_pill[32];
-        gps_fmt_hms(live_up, up_hms, sizeof(up_hms));
-        str_copy(up_pill, "ESP ", sizeof(up_pill));
-        str_cat(up_pill, up_hms, sizeof(up_pill));
-        int uw = text_width(up_pill, 1) + 20;
-        int ux = MX0 + WMAP_W - 13 - uw;
-        fill_round_rect(ux, 72, uw, 24, 6, 0xFF10151Cu, g_gps.sleeping ? C_AMBER : 0xFF2D3844u, 1);
-        draw_text_center_v(ux + (uw >> 1), 84, up_pill, 1, g_gps.sleeping ? C_AMBER : C_GRAY);
-    }
+    draw_gps_uptime_pill();
 
     /* Bottom-left Leica metric scale bar when zoomed */
     if (zoomed) {

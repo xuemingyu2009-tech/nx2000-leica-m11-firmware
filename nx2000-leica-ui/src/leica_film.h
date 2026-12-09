@@ -669,13 +669,14 @@ static void draw_film_tile_icon(int cx, int cy) {
     draw_text_center(cx, cy + 20, lbl, 1, active ? C_WHITE : C_GRAY);
 }
 
-/* Decoded real film box end-tab cache (1 card = 220x194 = 42.6 KB BSS) */
-static uint8_t g_mfilm_tab_pix[MFILM_TAB_W * MFILM_TAB_H];
-static int     g_mfilm_tab_cached = -1;
+/* Decoded real film box end-tab cache (all 16 cards cached in BSS: 16 * 40KB = 640KB, zero RLE decode during drag!) */
+static uint8_t g_mfilm_tab_cache[MFILM_TAB_COUNT][MFILM_TAB_W * MFILM_TAB_H];
+static uint8_t g_mfilm_tab_ready[MFILM_TAB_COUNT];
 
 static void mfilm_decode_tab(int tab_idx) {
     if (tab_idx < 0 || tab_idx >= MFILM_TAB_COUNT) return;
-    if (g_mfilm_tab_cached == tab_idx) return;
+    if (g_mfilm_tab_ready[tab_idx]) return;
+    uint8_t *dst = g_mfilm_tab_cache[tab_idx];
     const uint8_t *src = MFILM_TAB_RLE + MFILM_TAB_OFF[tab_idx];
     uint32_t len = MFILM_TAB_LEN[tab_idx];
     uint32_t i = 0;
@@ -687,13 +688,13 @@ static void mfilm_decode_tab(int tab_idx) {
             int run = (int)(b & 0x7Fu) + 3;
             uint8_t c = (i < len) ? src[i++] : 0;
             if (out + run > total) run = total - out;
-            while (run-- > 0) g_mfilm_tab_pix[out++] = c;
+            while (run-- > 0) dst[out++] = c;
         } else {
-            g_mfilm_tab_pix[out++] = b;
+            dst[out++] = b;
         }
     }
-    while (out < total) g_mfilm_tab_pix[out++] = 0;
-    g_mfilm_tab_cached = tab_idx;
+    while (out < total) dst[out++] = 0;
+    g_mfilm_tab_ready[tab_idx] = 1;
 }
 
 /* Blit real scanned 35mm film box end-tab memo card (from Film Packaging Archive) */
@@ -729,46 +730,43 @@ static void draw_film_memo_card(int cx, int cy, int cw, int ch, int is_hero, int
     const uint8_t *cin = is_hero ? r6_inset : r4_inset;
     int cr = is_hero ? 6 : 4;
 
+    const uint8_t *tab_pix = g_mfilm_tab_cache[tab_idx];
     if (cw == MFILM_TAB_W && ch == MFILM_TAB_H) {
         /* 1:1 native pixel blit for razor-sharp hero memo card */
         for (int dy = 0; dy < ch; dy++) {
             int py = y0 + dy;
-            if (py < 0 || py >= LH) continue;
+            if ((uint32_t)py >= (uint32_t)LH) continue;
             int inset = 0;
             if (dy < cr) inset = cin[dy];
             else if (dy >= ch - cr) inset = cin[ch - 1 - dy];
-            const uint8_t *srow = g_mfilm_tab_pix + dy * MFILM_TAB_W;
-            uint32_t *drow = &canvas[py][0];
+            const uint8_t *srow = tab_pix + dy * MFILM_TAB_W;
             int dx0 = inset, dx1 = cw - inset;
             if (x0 + dx0 < 0) dx0 = -x0;
             if (x0 + dx1 > LW) dx1 = LW - x0;
+            uint32_t *drow = &canvas[py][x0];
             for (int dx = dx0; dx < dx1; dx++) {
-                drow[x0 + dx] = pal[srow[dx]];
+                drow[dx] = pal[srow[dx]];
             }
         }
     } else {
-        /* Fast 16.16 fixed-point scaled blit for side peeking cards & slide animation */
-        uint32_t x_step = ((uint32_t)MFILM_TAB_W << 16) / (uint32_t)(cw > 0 ? cw : 1);
-        uint32_t y_step = ((uint32_t)MFILM_TAB_H << 16) / (uint32_t)(ch > 0 ? ch : 1);
+        /* Branchless 16.16 fixed-point scaled blit for side peeking cards & live finger drag */
+        uint32_t x_step = (((uint32_t)MFILM_TAB_W << 16) - 1u) / (uint32_t)(cw > 0 ? cw : 1);
+        uint32_t y_step = (((uint32_t)MFILM_TAB_H << 16) - 1u) / (uint32_t)(ch > 0 ? ch : 1);
         uint32_t sy_fp = 0;
         for (int dy = 0; dy < ch; dy++, sy_fp += y_step) {
             int py = y0 + dy;
-            if (py < 0 || py >= LH) continue;
-            int sy = (int)(sy_fp >> 16);
-            if (sy >= MFILM_TAB_H) sy = MFILM_TAB_H - 1;
+            if ((uint32_t)py >= (uint32_t)LH) continue;
             int inset = 0;
             if (dy < cr) inset = cin[dy];
             else if (dy >= ch - cr) inset = cin[ch - 1 - dy];
-            const uint8_t *srow = g_mfilm_tab_pix + sy * MFILM_TAB_W;
-            uint32_t *drow = &canvas[py][0];
+            const uint8_t *srow = tab_pix + (int)(sy_fp >> 16) * MFILM_TAB_W;
             int dx0 = inset, dx1 = cw - inset;
             if (x0 + dx0 < 0) dx0 = -x0;
             if (x0 + dx1 > LW) dx1 = LW - x0;
+            uint32_t *drow = &canvas[py][x0];
             uint32_t sx_fp = (uint32_t)dx0 * x_step;
             for (int dx = dx0; dx < dx1; dx++, sx_fp += x_step) {
-                int sx = (int)(sx_fp >> 16);
-                if (sx >= MFILM_TAB_W) sx = MFILM_TAB_W - 1;
-                drow[x0 + dx] = pal[srow[sx]];
+                drow[dx] = pal[srow[sx_fp >> 16]];
             }
         }
     }
@@ -782,9 +780,9 @@ static void draw_film_memo_card(int cx, int cy, int cw, int ch, int is_hero, int
     }
 }
 
-/* Fast smooth-sliding 1:1 35mm Film Memo Card strip renderer (y=96..374) */
-static void render_film_carousel_band(void) {
-    fill_rect(0, 96, LW, 282, C_BLACK);
+/* Fast card-only strip renderer (y=96..304, 208px tall) for 60fps finger drag & spring animation */
+static void render_film_carousel_cards_only(void) {
+    fill_rect(0, 96, LW, 208, C_BLACK);
 
     int items[16];
     int n = film_list_group(g_film_browse_grp, items);
@@ -837,6 +835,17 @@ static void render_film_carousel_band(void) {
         fill_round_rect(721, 162, 48, 72, 10, C_TILE_BG, C_TILE_EDGE, 1);
         draw_triangle_right(745, 198, 10, C_GRAY);
     }
+}
+
+/* Full carousel strip renderer (y=96..378: cards + stock title/description + pagination dots) */
+static void render_film_carousel_band(void) {
+    render_film_carousel_cards_only();
+    fill_rect(0, 304, LW, 74, C_BLACK);
+
+    int items[16];
+    int n = film_list_group(g_film_browse_grp, items);
+    if (g_film_browse_pos < 0) g_film_browse_pos = 0;
+    if (g_film_browse_pos >= n) g_film_browse_pos = n - 1;
 
     /* Film full name + concise description + restrained monochrome pagination ticks */
     const FilmStock *fcur = &FILM_STOCKS[items[g_film_browse_pos]];

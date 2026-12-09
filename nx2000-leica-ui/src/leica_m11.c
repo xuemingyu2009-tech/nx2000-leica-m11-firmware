@@ -51,6 +51,10 @@ typedef int int32_t;
 #define SYS_UTIMES 269
 #define SYS_SOCKET 281
 #define SYS_CONNECT 283
+#define SYS_SHMAT 305
+#define SYS_SHMDT 306
+#define SYS_SHMGET 307
+#define SYS_SHMCTL 308
 
 #define O_RDONLY   0
 #define O_WRONLY   1
@@ -864,7 +868,12 @@ static int effective_meter_ev_idx(const CamState *st) {
 #define LV_BOT_H   44
 
 static uint32_t canvas[LH][LW];
-static uint32_t strip_buf[32 * PW];
+typedef struct {
+    uint32_t hdr[6];
+    uint32_t pix[128 * PW];
+} StripPacket;
+static StripPacket g_strip_pkt;
+#define strip_buf (g_strip_pkt.pix)
 
 #define C_BLACK      0xFF000000u
 #define C_BAR_BG     0xFF000000u
@@ -953,8 +962,11 @@ static void fill_rect(int x, int y, int w, int h, uint32_t col) {
     int y0 = y < 0 ? 0 : y;
     int x1 = x + w > LW ? LW : x + w;
     int y1 = y + h > LH ? LH : y + h;
+    int cnt = x1 - x0;
+    if (cnt <= 0 || y0 >= y1) return;
     for (int yy = y0; yy < y1; yy++) {
-        for (int xx = x0; xx < x1; xx++) canvas[yy][xx] = col;
+        uint32_t *row = &canvas[yy][x0];
+        for (int i = 0; i < cnt; i++) row[i] = col;
     }
 }
 
@@ -972,33 +984,50 @@ static void fill_round_rect(int x, int y, int w, int h, int r, uint32_t fill, ui
     }
     int r16 = r * 16;
     int ri16 = (r > bw ? (r - bw) : 0) * 16;
+    int mid_x0 = r;
+    int mid_x1 = w - r;
     for (int dy = 0; dy < h; dy++) {
         if (dy == inset && h > 2 * inset && w >= 2 * bw) dy = h - inset;
         if (dy == h) break;
+        int py = y + dy;
+        if ((uint32_t)py >= (uint32_t)LH) continue;
         int cy16 = 0;
         if (dy < r) cy16 = r16 - (dy * 16 + 8);
         else if (dy >= h - r) cy16 = (dy - (h - r)) * 16 + 8;
-        for (int dx = 0; dx < w; dx++) {
-            int cx16 = 0;
-            if (dx < r) cx16 = r16 - (dx * 16 + 8);
-            else if (dx >= w - r) cx16 = (dx - (w - r)) * 16 + 8;
-            if (cx16 > 0 && cy16 > 0) {
-                int d16 = (int)isqrt32((uint32_t)(cx16 * cx16 + cy16 * cy16));
-                if (d16 >= r16 + 8) continue;
-                int outer_a = (d16 <= r16 - 8) ? 255 : ((r16 + 8 - d16) * 255) / 16;
-                uint32_t px_col = fill;
-                if (bw > 0) {
-                    if (d16 >= ri16 + 8) px_col = border;
-                    else if (d16 > ri16 - 8) {
-                        uint32_t ba = (uint32_t)(((d16 - (ri16 - 8)) * 255) / 16);
-                        px_col = lerp_col(fill, border, ba);
+        int is_hborder = (bw > 0 && (dy < bw || dy >= h - bw));
+        /* Fast flat span for middle [r .. w-r) without per-pixel corner checks */
+        if (mid_x1 > mid_x0) {
+            uint32_t span_col = is_hborder ? border : fill;
+            int sx0 = x + mid_x0, sx1 = x + mid_x1;
+            if (sx0 < 0) sx0 = 0;
+            if (sx1 > LW) sx1 = LW;
+            uint32_t *row = canvas[py];
+            for (int sx = sx0; sx < sx1; sx++) row[sx] = span_col;
+        }
+        /* Anti-aliased left & right corner caps only: [0..r) and [w-r..w) */
+        for (int side = 0; side < 2; side++) {
+            int dx_start = side == 0 ? 0 : mid_x1;
+            int dx_end   = side == 0 ? mid_x0 : w;
+            for (int dx = dx_start; dx < dx_end; dx++) {
+                int cx16 = (dx < r) ? (r16 - (dx * 16 + 8)) : ((dx - (w - r)) * 16 + 8);
+                if (cx16 > 0 && cy16 > 0) {
+                    int d16 = (int)isqrt32((uint32_t)(cx16 * cx16 + cy16 * cy16));
+                    if (d16 >= r16 + 8) continue;
+                    int outer_a = (d16 <= r16 - 8) ? 255 : ((r16 + 8 - d16) * 255) / 16;
+                    uint32_t px_col = fill;
+                    if (bw > 0) {
+                        if (d16 >= ri16 + 8) px_col = border;
+                        else if (d16 > ri16 - 8) {
+                            uint32_t ba = (uint32_t)(((d16 - (ri16 - 8)) * 255) / 16);
+                            px_col = lerp_col(fill, border, ba);
+                        }
                     }
+                    if (outer_a >= 255) put_px(x + dx, py, px_col);
+                    else if (outer_a > 0) blend_px(x + dx, py, px_col, (uint8_t)outer_a);
+                } else {
+                    int is_b = is_hborder || (bw > 0 && (dx < bw || dx >= w - bw));
+                    put_px(x + dx, py, is_b ? border : fill);
                 }
-                if (outer_a >= 255) put_px(x + dx, y + dy, px_col);
-                else if (outer_a > 0) blend_px(x + dx, y + dy, px_col, (uint8_t)outer_a);
-            } else {
-                int is_b = (bw > 0 && (dx < bw || dx >= w - bw || dy < bw || dy >= h - bw));
-                put_px(x + dx, y + dy, is_b ? border : fill);
             }
         }
     }
@@ -2697,6 +2726,51 @@ static void render_fn_screen(const CamState *st) {
     draw_text_center_v(676, 425, "SAMSUNG FN", 1, C_WHITE);
 }
 
+/* Partial-update helper: redraw ONLY bottom ESP32 uptime telemetry banner on PAGE_WIFI */
+static void draw_wifi_uptime_banner(void) {
+    fill_rect(36, 388, 728, 68, C_BLACK);
+    uint32_t up_s  = gps_live_esp_uptime_sec();
+    uint32_t slp_s = gps_live_esp_sleep_sec();
+    uint32_t act_s = (up_s >= slp_s) ? (up_s - slp_s) : 0u;
+    int has_up = (g_esp_up_valid || up_s > 0u);
+    char s_up[24], s_act[24], s_slp[24];
+    if (has_up) {
+        gps_fmt_hms(up_s, s_up, sizeof(s_up));
+        gps_fmt_hms(act_s, s_act, sizeof(s_act));
+        gps_fmt_hms(slp_s, s_slp, sizeof(s_slp));
+    }
+    if (g_gps.sleeping) {
+        fill_round_rect(36, 388, 728, 68, 10, 0xFF14181Fu, C_AMBER, 2);
+        fill_circle(64, has_up ? 409 : 422, 6, C_AMBER);
+        draw_text_center_v(412, has_up ? 409 : 422, "ESP32 SLEEPING  -  TURN 8421 SHUTTER DIAL TO WAKE", 2, C_WHITE);
+        if (has_up) {
+            char uline[80];
+            str_copy(uline, "UPTIME ", sizeof(uline));
+            str_cat(uline, s_up, sizeof(uline));
+            str_cat(uline, "   (ACTIVE ", sizeof(uline));
+            str_cat(uline, s_act, sizeof(uline));
+            str_cat(uline, "  /  SLEEP ", sizeof(uline));
+            str_cat(uline, s_slp, sizeof(uline));
+            str_cat(uline, ")", sizeof(uline));
+            draw_text_center_v(400, 437, uline, 1, C_AMBER);
+        }
+    } else if (has_up) {
+        fill_round_rect(36, 388, 728, 68, 10, 0xFF0C0F14u, 0xFF28323Eu, 1);
+        fill_circle(60, 422, 4, g_gps.link ? C_GREEN : C_GRAY);
+        draw_text_center_v(130, 422, "ESP32 UPTIME", 1, C_DIM);
+        draw_text(196, 412, s_up, 2, C_WHITE);
+        char detail[64];
+        str_copy(detail, "ACTIVE ", sizeof(detail));
+        str_cat(detail, s_act, sizeof(detail));
+        str_cat(detail, "   |   SLEEP ", sizeof(detail));
+        str_cat(detail, s_slp, sizeof(detail));
+        draw_text_right(742, 416, detail, 1, C_GRAY);
+    } else {
+        fill_round_rect(36, 388, 728, 68, 10, 0xFF0C0F14u, 0xFF232A33u, 1);
+        draw_text_center_v(400, 422, "ESP32 UPTIME  --:--:--   (WAITING FOR SYNC)", 1, C_GRAY);
+    }
+}
+
 static void render_wifi_screen(const CamState *st) {
     fill_rect(0, 0, LW, LH, C_BLACK);
     draw_top_header(st, "LEICA FOTOS / MULTINX", 1);
@@ -2781,46 +2855,7 @@ static void render_wifi_screen(const CamState *st) {
                      1, g_gps.sleeping ? C_WHITE : C_GRAY);
 
     /* 3. Bottom ESP32 Uptime & Sleep Telemetry Banner (x=36..764, y=388..456) */
-    uint32_t up_s  = gps_live_esp_uptime_sec();
-    uint32_t slp_s = gps_live_esp_sleep_sec();
-    uint32_t act_s = (up_s >= slp_s) ? (up_s - slp_s) : 0u;
-    int has_up = (g_esp_up_valid || up_s > 0u);
-    char s_up[24], s_act[24], s_slp[24];
-    if (has_up) {
-        gps_fmt_hms(up_s, s_up, sizeof(s_up));
-        gps_fmt_hms(act_s, s_act, sizeof(s_act));
-        gps_fmt_hms(slp_s, s_slp, sizeof(s_slp));
-    }
-    if (g_gps.sleeping) {
-        fill_round_rect(36, 388, 728, 68, 10, 0xFF14181Fu, C_AMBER, 2);
-        fill_circle(64, has_up ? 409 : 422, 6, C_AMBER);
-        draw_text_center_v(412, has_up ? 409 : 422, "ESP32 SLEEPING  -  TURN 8421 SHUTTER DIAL TO WAKE", 2, C_WHITE);
-        if (has_up) {
-            char uline[80];
-            str_copy(uline, "UPTIME ", sizeof(uline));
-            str_cat(uline, s_up, sizeof(uline));
-            str_cat(uline, "   (ACTIVE ", sizeof(uline));
-            str_cat(uline, s_act, sizeof(uline));
-            str_cat(uline, "  /  SLEEP ", sizeof(uline));
-            str_cat(uline, s_slp, sizeof(uline));
-            str_cat(uline, ")", sizeof(uline));
-            draw_text_center_v(400, 437, uline, 1, C_AMBER);
-        }
-    } else if (has_up) {
-        fill_round_rect(36, 388, 728, 68, 10, 0xFF0C0F14u, 0xFF28323Eu, 1);
-        fill_circle(60, 422, 4, g_gps.link ? C_GREEN : C_GRAY);
-        draw_text_center_v(130, 422, "ESP32 UPTIME", 1, C_DIM);
-        draw_text(196, 412, s_up, 2, C_WHITE);
-        char detail[64];
-        str_copy(detail, "ACTIVE ", sizeof(detail));
-        str_cat(detail, s_act, sizeof(detail));
-        str_cat(detail, "   |   SLEEP ", sizeof(detail));
-        str_cat(detail, s_slp, sizeof(detail));
-        draw_text_right(742, 416, detail, 1, C_GRAY);
-    } else {
-        fill_round_rect(36, 388, 728, 68, 10, 0xFF0C0F14u, 0xFF232A33u, 1);
-        draw_text_center_v(400, 422, "ESP32 UPTIME  --:--:--   (WAITING FOR SYNC)", 1, C_GRAY);
-    }
+    draw_wifi_uptime_banner();
 }
 
 static void draw_menu_row(const CamState *st, int menu_page, int r, int sel) {
@@ -3105,6 +3140,9 @@ typedef struct {
     int bot_m_mapped;
     uint32_t pix;
     uint32_t gc;
+    uint8_t shm_major;
+    uint32_t shmseg;
+    uint32_t *shm_ptr;
 } X11Conn;
 
 static void x11_add_home_kc(X11Conn *x, uint8_t kc) {
@@ -3341,6 +3379,9 @@ static int x11_connect(X11Conn *x) {
     x->wid_bot_m = id_base | 6u;
     x->wid_bot_r = id_base | 7u;
     x->bot_m_mapped = 0;
+    x->shm_major = 0;
+    x->shmseg = id_base | 8u;
+    x->shm_ptr = NULL;
 
     /* Query X11 keymap for the playback, physical HOME, and physical REC keys. */
     if (x->max_kc >= x->min_kc) {
@@ -3414,6 +3455,51 @@ static int x11_connect(X11Conn *x) {
     uint32_t cg[5] = {55u | (5u << 16), x->gc, x->wid, (1u << 16), 0u};
     if (write_all(x->fd, cg, sizeof(cg)) < 0) return -1;
 
+#ifndef HOST_PREVIEW
+    /* Probe MIT-SHM for zero-copy 40-byte XShmPutImage (safe sync check + automatic XPutImage fallback) */
+    {
+        uint8_t qe[16] = { 98u, 0u, 4u, 0u, 7u, 0u, 0u, 0u, 'M','I','T','-','S','H','M', 0u };
+        uint8_t rep[32];
+        if (write_all(x->fd, qe, sizeof(qe)) == 0 && read_all(x->fd, rep, 32) == 0 &&
+            rep[0] == 1u && rep[8] == 1u && rep[9] >= 128u) {
+            uint8_t maj = rep[9];
+            long shmid = sc3(SYS_SHMGET, 0, (long)(PW * PH * 4u), 0x200 | 0666);
+            if (shmid >= 0) {
+                long addr = sc3(SYS_SHMAT, shmid, 0, 0);
+                if (addr != -1L && (uint32_t)addr < 0xFFFFF000u) {
+                    uint32_t att[4] = {
+                        (uint32_t)maj | (1u << 8) | (4u << 16),
+                        x->shmseg,
+                        (uint32_t)shmid,
+                        1u /* read_only = True */
+                    };
+                    uint32_t gif = 43u | (1u << 16); /* GetInputFocus sync barrier */
+                    int shm_ok = 0;
+                    if (write_all(x->fd, att, sizeof(att)) == 0 && write_all(x->fd, &gif, sizeof(gif)) == 0) {
+                        int err = 0;
+                        for (int k = 0; k < 8; k++) {
+                            if (read_all(x->fd, rep, 32) < 0) { err = 1; break; }
+                            if (rep[0] == 0u) err = 1;
+                            else if (rep[0] == 1u) { shm_ok = !err; break; }
+                        }
+                    }
+                    sc3(SYS_SHMCTL, shmid, 0, 0); /* IPC_RMID: auto-free on exit */
+                    if (shm_ok) {
+                        x->shm_major = maj;
+                        x->shm_ptr = (uint32_t *)addr;
+                        log_msg("[m11] MIT-SHM zero-copy active\n");
+                    } else {
+                        sc1(SYS_SHMDT, addr);
+                        log_msg("[m11] MIT-SHM rejected; using fast XPutImage\n");
+                    }
+                } else {
+                    sc3(SYS_SHMCTL, shmid, 0, 0);
+                }
+            }
+        }
+    }
+#endif
+
     x11_map(x, x->wid);
     return 0;
 }
@@ -3424,6 +3510,26 @@ static void x11_present_region(X11Conn *x, uint32_t position, uint32_t size) {
     write_all(x->fd, req, sizeof(req));
 }
 
+/* 8x8 L1-cache-blocked 90-degree CCW rotate from landscape canvas[] to portrait buffer */
+static void rotate_canvas_block(int lx_start, int ly_bot, int rows, int pw, uint32_t *dst_base, int dst_stride) {
+    for (int dy0 = 0; dy0 < rows; dy0 += 8) {
+        int dy_end = dy0 + 8;
+        if (dy_end > rows) dy_end = rows;
+        for (int dx0 = 0; dx0 < pw; dx0 += 8) {
+            int dx_end = dx0 + 8;
+            if (dx_end > pw) dx_end = pw;
+            for (int dx = dx0; dx < dx_end; dx++) {
+                const uint32_t *src = &canvas[ly_bot - dx][lx_start + dy0];
+                uint32_t *dst = dst_base + dy0 * dst_stride + dx;
+                int n = dy_end - dy0;
+                for (int k = 0; k < n; k++) {
+                    dst[k * dst_stride] = src[k];
+                }
+            }
+        }
+    }
+}
+
 static void x11_blit_canvas_region(X11Conn *x, uint32_t wid, int lx, int ly, int lw, int lh, int dst_px_off, int dst_py_off) {
     if (lx < 0) { lw += lx; lx = 0; }
     if (ly < 0) { lh += ly; ly = 0; }
@@ -3431,36 +3537,46 @@ static void x11_blit_canvas_region(X11Conn *x, uint32_t wid, int lx, int ly, int
     if (ly + lh > LH) lh = LH - ly;
     if (lw <= 0 || lh <= 0) return;
 
-    int px0 = (LH - (ly + lh)) - dst_px_off;
-    int py0 = lx - dst_py_off;
+    int shm_x = LH - (ly + lh);
+    int shm_y = lx;
+    int px0 = shm_x - dst_px_off;
+    int py0 = shm_y - dst_py_off;
     int pw = lh;
     int ph = lw;
-    uint32_t max_rows = udiv32(sizeof(strip_buf) / 4u, (uint32_t)pw, NULL);
-    if (max_rows < 1) max_rows = 1;
+    uint32_t dst_draw = (wid == x->wid) ? x->pix : wid;
 
-    for (int sy = 0; sy < ph; sy += (int)max_rows) {
-        int rows = (int)max_rows;
-        if (sy + rows > ph) rows = ph - sy;
-        int cur_lx_start = lx + sy;
-        /* Cache-friendly sequential row read from canvas[] (eliminates -3200B/px L1 cache thrashing) */
-        for (int dx = 0; dx < pw; dx++) {
-            int cur_ly = (ly + lh - 1) - dx;
-            const uint32_t *src = &canvas[cur_ly][cur_lx_start];
-            uint32_t *dst = &strip_buf[dx];
-            for (int dy = 0; dy < rows; dy++) {
-                dst[dy * pw] = src[dy];
-            }
+    if (x->shm_ptr) {
+        /* Zero-copy MIT-SHM: cache-blocked rotate straight into shared buffer + 40-byte ShmPutImage */
+        rotate_canvas_block(lx, ly + lh - 1, ph, pw, x->shm_ptr + shm_y * PW + shm_x, PW);
+        uint32_t req[10];
+        req[0] = (uint32_t)x->shm_major | (3u << 8) | (10u << 16);
+        req[1] = dst_draw;
+        req[2] = x->gc;
+        req[3] = (uint32_t)PW | ((uint32_t)PH << 16);
+        req[4] = (uint32_t)shm_x | ((uint32_t)shm_y << 16);
+        req[5] = (uint32_t)pw | ((uint32_t)ph << 16);
+        req[6] = ((uint32_t)(uint16_t)(int16_t)px0) | ((uint32_t)(uint16_t)(int16_t)py0 << 16);
+        req[7] = (uint32_t)x->depth | (2u << 8);
+        req[8] = x->shmseg;
+        req[9] = 0u;
+        write_all(x->fd, req, sizeof(req));
+    } else {
+        /* Optimized fallback: 128-row single-syscall XPutImage + 8x8 cache-blocked rotate */
+        uint32_t max_rows = udiv32(sizeof(strip_buf) / 4u, (uint32_t)pw, NULL);
+        if (max_rows < 1u) max_rows = 1u;
+        for (int sy = 0; sy < ph; sy += (int)max_rows) {
+            int rows = (int)max_rows;
+            if (sy + rows > ph) rows = ph - sy;
+            rotate_canvas_block(lx + sy, ly + lh - 1, rows, pw, strip_buf, pw);
+            uint32_t data_words = (uint32_t)(pw * rows);
+            g_strip_pkt.hdr[0] = 72u | (2u << 8) | ((6u + data_words) << 16);
+            g_strip_pkt.hdr[1] = dst_draw;
+            g_strip_pkt.hdr[2] = x->gc;
+            g_strip_pkt.hdr[3] = (uint32_t)pw | ((uint32_t)rows << 16);
+            g_strip_pkt.hdr[4] = ((uint32_t)(uint16_t)(int16_t)px0) | ((uint32_t)(uint16_t)(int16_t)(py0 + sy) << 16);
+            g_strip_pkt.hdr[5] = (uint32_t)x->depth << 8;
+            write_all(x->fd, &g_strip_pkt, (6u + data_words) * 4u);
         }
-        uint32_t hdr[6];
-        uint32_t data_words = (uint32_t)(pw * rows);
-        hdr[0] = 72u | (2u << 8) | ((6u + data_words) << 16);
-        hdr[1] = wid == x->wid ? x->pix : wid;
-        hdr[2] = x->gc;
-        hdr[3] = (uint32_t)pw | ((uint32_t)rows << 16);
-        hdr[4] = ((uint32_t)(uint16_t)(int16_t)px0) | ((uint32_t)(uint16_t)(int16_t)(py0 + sy) << 16);
-        hdr[5] = (uint32_t)x->depth << 8;
-        write_all(x->fd, hdr, sizeof(hdr));
-        write_all(x->fd, strip_buf, data_words * 4u);
     }
     if (wid == x->wid) {
         x11_present_region(x, (uint32_t)px0 | ((uint32_t)py0 << 16),
@@ -5488,7 +5604,10 @@ void arm_main(void) {
     int ev_dragging = 0;
     int list_dragging = 0, list_press_y = 0, list_start_scroll = 0, list_moved = 0;
     int quick_dragging = 0, quick_press_x = 0, quick_start_scroll = 0, quick_moved = 0;
-    int film_dragging = 0, film_press_x = 0, film_swiped = 0;
+    int film_dragging = 0, film_press_x = 0, film_last_x = 0, film_drag_start_off = 0, film_vel = 0, film_swiped = 0;
+    uint8_t xev_q[64][32];
+    int xev_head = 0, xev_count = 0;
+    int xev_eof = 0;
     int view_dragging = 0, view_press_x = 0, view_press_y = 0, view_start_px = 0, view_start_py = 0, view_moved = 0;
     /* Passive Multitouch (Protocol A + B) pinch-to-zoom state for PAGE_ROLL_VIEW */
     int mt_slot = 0, mt_proto_b = 0;
@@ -5652,18 +5771,21 @@ void arm_main(void) {
                 x11_blit_full(&x);
             }
         }
-        /* Smooth ease-out Film Card slide animation on PAGE_FILM (fast dirty-band blit) */
-        if (g_film_anim_off != 0 && view_mode == VIEW_FULL && page == PAGE_FILM &&
+        int ui_anim_busy = film_dragging || ev_dragging || list_dragging || quick_dragging ||
+                           gps_dragging || view_dragging || mt_pinching ||
+                           (!film_dragging && g_film_anim_off != 0 && page == PAGE_FILM);
+        /* Smooth ease-out Film Card spring animation on PAGE_FILM (zero RLE decode + tight card-only blit!) */
+        if (!film_dragging && g_film_anim_off != 0 && view_mode == VIEW_FULL && page == PAGE_FILM &&
             (int32_t)(now - film_anim_due) >= 0) {
-            g_film_anim_off = (g_film_anim_off * 145) >> 8;
-            if (g_film_anim_off > -18 && g_film_anim_off < 18) {
+            g_film_anim_off = (g_film_anim_off * 124) >> 8;
+            if (g_film_anim_off > -14 && g_film_anim_off < 14) {
                 g_film_anim_off = 0;
                 render_film_screen(&st);
                 x11_blit_canvas_region(&x, x.wid, 0, 96, LW, LH - 96, 0, 0);
             } else {
-                render_film_carousel_band();
-                x11_blit_canvas_region(&x, x.wid, 0, 96, LW, 282, 0, 0);
-                film_anim_due = now + 18;
+                render_film_carousel_cards_only();
+                x11_blit_canvas_region(&x, x.wid, 0, 96, LW, 208, 0, 0);
+                film_anim_due = now + 14;
             }
         }
         int capture_busy = shutter_held || shot_worker > 0 || (int32_t)(now - capture_quiet_until) < 0;
@@ -5709,12 +5831,12 @@ void arm_main(void) {
                 commit_due = now + 250;
             }
         }
-        if (diag_dirty && (int32_t)(now - diag_due) >= 0) {
+        if (diag_dirty && !ui_anim_busy && (int32_t)(now - diag_due) >= 0) {
             diag_flush_ram();
             diag_dirty = 0;
         }
-        int can_refresh_state = !capture_busy && view_mode != VIEW_PILL && !pref_dirty &&
-                                !sync_hold && !pending_fields && !parameter_worker && !ev_dragging && !list_dragging;
+        int can_refresh_state = !capture_busy && !ui_anim_busy && view_mode != VIEW_PILL && !pref_dirty &&
+                                !sync_hold && !pending_fields && !parameter_worker;
         if (state_worker > 0 && sc4(SYS_WAIT4, state_worker, 0, 1, 0) == state_worker) {
             CamState snapshot;
             int read_ok = read_all(state_fd, &snapshot, sizeof(snapshot)) == 0;
@@ -5772,7 +5894,7 @@ void arm_main(void) {
                 x11_blit_full(&x);
             }
         }
-        if ((int32_t)(now - gps_due) >= 0) {
+        if (!ui_anim_busy && (int32_t)(now - gps_due) >= 0) {
             gps_due = now + 1500;
             int was_sleeping = g_gps.sleeping;
             int gps_chg = gps_poll_file();
@@ -5784,9 +5906,24 @@ void arm_main(void) {
                     g_esp_sleep_toast = 0;
                     esp_sleep_toast_until = 0;
                 }
-                if (page == PAGE_GPS || page == PAGE_WIFI) {
-                    render_page(page, menu_page, &st, menu_row);
-                    x11_blit_full(&x);
+                if (page == PAGE_GPS) {
+                    if (gps_chg) {
+                        render_gps_screen(&st);
+                        x11_blit_full(&x);
+                    } else {
+                        /* Only ESP uptime clock ticked: dirty-blit 128x28 pill -> ZERO vector map redraw! */
+                        draw_gps_uptime_pill();
+                        x11_blit_canvas_region(&x, x.wid, 636, 70, 124, 28, 0, 0);
+                    }
+                } else if (page == PAGE_WIFI) {
+                    if (gps_chg) {
+                        render_wifi_screen(&st);
+                        x11_blit_full(&x);
+                    } else {
+                        /* Only ESP uptime ticked: dirty-blit bottom telemetry banner only */
+                        draw_wifi_uptime_banner();
+                        x11_blit_canvas_region(&x, x.wid, 36, 388, 728, 68, 0, 0);
+                    }
                 } else if (page == PAGE_STATUS) {
                     if (g_esp_sleep_toast || was_sleeping != g_gps.sleeping) {
                         render_page(page, menu_page, &st, menu_row);
@@ -5801,8 +5938,8 @@ void arm_main(void) {
                 }
             }
         }
-        if ((int32_t)(now - refresh_at) >= 0) {
-            refresh_at = now + 6000;
+        if (!ui_anim_busy && (int32_t)(now - refresh_at) >= 0) {
+            refresh_at = now + 10000;
             for (int k = 1; k < nfds; k++) {
                 if (pfds[k].fd >= 0) continue;
                 char path[24] = "/dev/input/event0";
@@ -5819,11 +5956,14 @@ void arm_main(void) {
                 if (view_mode == VIEW_FULL) boot_raises++;
                 x11_raise(&x, x.wid);
             }
-            /* ZERO background prefman polling during LiveView or active Darkroom developing! */
-            if (can_refresh_state && view_mode != VIEW_LIVEVIEW && darkroom_worker <= 0 && state_worker <= 0) {
-                int do_bat = ((int32_t)(now - battery_due) >= 0);
-                int do_df  = ((int32_t)(now - storage_due) >= 0);
-                if (do_bat) battery_due = now + 20000;
+            /* Avoid 5MB fork() CoW page-fault stutters on Film/GPS/WiFi/Prints pages unless battery refresh is due */
+            int do_bat = ((int32_t)(now - battery_due) >= 0);
+            int do_df  = ((int32_t)(now - storage_due) >= 0);
+            int is_cam_exp_page = (page == PAGE_STATUS || page == PAGE_SHUTTER || page == PAGE_EV ||
+                                   page == PAGE_FN || page == PAGE_MENU || page == PAGE_LIST);
+            if (can_refresh_state && view_mode != VIEW_LIVEVIEW && darkroom_worker <= 0 && state_worker <= 0 &&
+                (is_cam_exp_page || do_bat)) {
+                if (do_bat) battery_due = now + 25000;
                 if (do_df)  storage_due = now + 60000;
                 state_baseline = st;
                 state_worker = start_state_read(x.fd, &state_baseline, do_bat, do_df, &state_fd);
@@ -5831,7 +5971,8 @@ void arm_main(void) {
         }
         for (int k = 0; k < nfds; k++) pfds[k].revents = 0;
         long pr = sc3(SYS_POLL, (long)pfds, nfds,
-                      (g_film_anim_off != 0 && page == PAGE_FILM) ? 16 :
+                      (xev_count > 0) ? 0 :
+                      (!film_dragging && g_film_anim_off != 0 && page == PAGE_FILM) ? 14 :
                       (post_shot_guard_until) ? 40 :
                       (parameter_worker || shot_worker > 0 || (pending_fields && !capture_busy)) ? 50 :
                       (darkroom_worker > 0 ? 90 : (view_mode == VIEW_LIVEVIEW ? 120 : 220)));
@@ -5852,7 +5993,7 @@ void arm_main(void) {
             pfds[k].fd = -1;
             pfds[k].revents = 0;
         }
-        if (pr > 0) {
+        if (pr > 0 || xev_count > 0) {
             /* Passive evdev listener: Playback/HOME/REC, shutter, Jog Dial, and 2-finger MT pinch-to-zoom */
             for (int k = 1; k < nfds; k++) {
                 if (!(pfds[k].revents & POLLIN)) continue;
@@ -6105,12 +6246,47 @@ void arm_main(void) {
                     }
                 }
             }
-            if (!(pfds[0].revents & POLLIN)) continue;
-            uint8_t ev[32];
-            if (read_all(x.fd, ev, 32) < 0) {
+            /* Drain all ready X11 events & coalesce consecutive MotionNotify/Expose/Visibility -> ZERO drag backlog! */
+            if (pfds[0].revents & POLLIN) {
+                for (int drain = 0; drain < 64 && xev_count < 60; drain++) {
+                    if (drain > 0) {
+                        struct { int fd; short events; short revents; } xp = { x.fd, POLLIN, 0 };
+                        if (sc3(SYS_POLL, (long)&xp, 1, 0) <= 0 || !(xp.revents & POLLIN)) break;
+                    }
+                    uint8_t tmp[32];
+                    if (read_all(x.fd, tmp, 32) < 0) { xev_eof = 1; break; }
+                    uint8_t nt = tmp[0] & 0x7Fu;
+                    int merged = 0;
+                    if (xev_count > 0 && (nt == 6 || nt == 12 || nt == 15)) {
+                        int last_i = (xev_head + xev_count - 1) & 63;
+                        uint8_t *prev = xev_q[last_i];
+                        uint8_t pt = prev[0] & 0x7Fu;
+                        if (pt == nt) {
+                            if (nt == 6 && *(uint32_t *)(prev + 12) == *(uint32_t *)(tmp + 12)) {
+                                memcpy(prev, tmp, 32);
+                                merged = 1;
+                            } else if ((nt == 12 || nt == 15) && *(uint32_t *)(prev + 4) == *(uint32_t *)(tmp + 4)) {
+                                memcpy(prev, tmp, 32);
+                                merged = 1;
+                            }
+                        }
+                    }
+                    if (!merged) {
+                        int tail_i = (xev_head + xev_count) & 63;
+                        memcpy(xev_q[tail_i], tmp, 32);
+                        xev_count++;
+                    }
+                }
+            }
+            if (xev_eof && xev_count == 0) {
                 log_msg("[m11] X event read failed\n");
                 break;
             }
+            if (xev_count == 0) continue;
+            uint8_t ev[32];
+            memcpy(ev, xev_q[xev_head], 32);
+            xev_head = (xev_head + 1) & 63;
+            xev_count--;
             if (ev[0] == 0) {
                 log_hex("[m11] X11 ERR=", (uint32_t)ev[1]);
                 if (!diag_dirty) diag_due = now + 1000;
@@ -6433,47 +6609,98 @@ void arm_main(void) {
                 if (etype == 4 && ly >= 96 && ly < 378) {
                     film_dragging = 1;
                     film_press_x = lx;
+                    film_last_x = lx;
+                    film_drag_start_off = g_film_anim_off;
+                    film_vel = 0;
                     film_swiped = 0;
                     continue;
                 }
                 if (film_dragging && etype == 6) {
+                    int items[16];
+                    int n = film_list_group(g_film_browse_grp, items);
                     int dx = lx - film_press_x;
-                    if (dx > 48 || dx < -48) {
-                        int items[16];
-                        int n = film_list_group(g_film_browse_grp, items);
-                        int np = g_film_browse_pos + (dx < 0 ? 1 : -1);
-                        if (np < 0) np = 0;
-                        if (np >= n) np = n - 1;
-                        film_press_x = lx;
-                        film_swiped = 1;
-                        if (np != g_film_browse_pos) {
-                            int dir = (np > g_film_browse_pos) ? 1 : -1;
-                            g_film_browse_pos = np;
-                            g_film_anim_off = dir * 256;
-                            render_film_carousel_band();
-                            x11_blit_canvas_region(&x, x.wid, 0, 96, LW, 282, 0, 0);
-                            film_anim_due = now + 18;
+                    if (dx > 8 || dx < -8) film_swiped = 1;
+                    film_vel = lx - film_last_x;
+                    film_last_x = lx;
+                    if (film_swiped && n > 1) {
+                        int off = film_drag_start_off + ((dx * 301) >> 8);
+                        int pos_changed = 0;
+                        while (off <= -256 && g_film_browse_pos + 1 < n) {
+                            g_film_browse_pos++;
+                            off += 256;
+                            film_press_x = lx;
+                            film_drag_start_off = off;
+                            pos_changed = 1;
+                        }
+                        while (off >= 256 && g_film_browse_pos > 0) {
+                            g_film_browse_pos--;
+                            off -= 256;
+                            film_press_x = lx;
+                            film_drag_start_off = off;
+                            pos_changed = 1;
+                        }
+                        /* Soft rubber-band resistance at first / last roll */
+                        if (g_film_browse_pos == 0 && off > 0) {
+                            off >>= 2;
+                            if (off > 72) off = 72;
+                        } else if (g_film_browse_pos + 1 >= n && off < 0) {
+                            off = -((-off) >> 2);
+                            if (off < -72) off = -72;
+                        }
+                        if (off != g_film_anim_off || pos_changed) {
+                            g_film_anim_off = off;
+                            if (pos_changed) {
+                                render_film_carousel_band();
+                                x11_blit_canvas_region(&x, x.wid, 0, 96, LW, 282, 0, 0);
+                            } else {
+                                render_film_carousel_cards_only();
+                                x11_blit_canvas_region(&x, x.wid, 0, 96, LW, 208, 0, 0);
+                            }
                         }
                     }
                     continue;
                 }
                 if (film_dragging && etype == 5) {
                     film_dragging = 0;
-                    if (!film_swiped) {
-                        int items[16];
-                        int n = film_list_group(g_film_browse_grp, items);
+                    int items[16];
+                    int n = film_list_group(g_film_browse_grp, items);
+                    if (film_swiped) {
+                        int pos_changed = 0;
+                        if ((g_film_anim_off < -56 || film_vel < -10) && g_film_browse_pos + 1 < n) {
+                            g_film_browse_pos++;
+                            g_film_anim_off += 256;
+                            pos_changed = 1;
+                        } else if ((g_film_anim_off > 56 || film_vel > 10) && g_film_browse_pos > 0) {
+                            g_film_browse_pos--;
+                            g_film_anim_off -= 256;
+                            pos_changed = 1;
+                        }
+                        if (g_film_anim_off != 0) {
+                            if (pos_changed) {
+                                render_film_carousel_band();
+                                x11_blit_canvas_region(&x, x.wid, 0, 96, LW, 282, 0, 0);
+                            } else {
+                                render_film_carousel_cards_only();
+                                x11_blit_canvas_region(&x, x.wid, 0, 96, LW, 208, 0, 0);
+                            }
+                            film_anim_due = now + 14;
+                        } else {
+                            render_film_screen(&st);
+                            x11_blit_canvas_region(&x, x.wid, 0, 96, LW, LH - 96, 0, 0);
+                        }
+                    } else {
                         if (lx < 254 && g_film_browse_pos > 0) {
                             g_film_browse_pos--;
                             g_film_anim_off = -256;
                             render_film_carousel_band();
                             x11_blit_canvas_region(&x, x.wid, 0, 96, LW, 282, 0, 0);
-                            film_anim_due = now + 18;
+                            film_anim_due = now + 14;
                         } else if (lx > 546 && g_film_browse_pos + 1 < n) {
                             g_film_browse_pos++;
                             g_film_anim_off = 256;
                             render_film_carousel_band();
                             x11_blit_canvas_region(&x, x.wid, 0, 96, LW, 282, 0, 0);
-                            film_anim_due = now + 18;
+                            film_anim_due = now + 14;
                         } else if (lx >= 260 && lx <= 540) {
                             /* Tap hero Film Card -> Load Film & open Roll */
                             int cur = film_current_browse_idx();
