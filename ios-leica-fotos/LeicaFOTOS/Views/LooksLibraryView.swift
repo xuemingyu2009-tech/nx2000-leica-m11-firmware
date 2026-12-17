@@ -1,49 +1,49 @@
 import SwiftUI
 
-/// Official Leica Looks Store & Camera Transfer Hub (7_风格传输.jpg & 24..28.jpg)
+/// 1:1 Leica Looks Library & Camera 6-Slot Manager
 struct LooksLibraryView: View {
     @EnvironmentObject var sync: BackgroundSyncManager
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedPreset: LeicaLookPreset? = nil
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    // Installed Camera Slots Strip (Slots 1..6 live from NX2000 M11-LOOKS.CFG)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 22) {
+                    // Camera 6-Slot Strip (minimalist Leica flat cards)
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("相机已安装风格槽位 (LEICA M11-P)")
-                                .font(.system(size: 12, weight: .semibold))
+                            Text("CAMERA SLOTS · LEICA M11")
+                                .font(.system(size: 11.5, weight: .regular))
                                 .tracking(0.8)
-                                .foregroundColor(.gray)
+                                .foregroundColor(Color(hex: "8E8E93"))
                             Spacer()
-                            Text(sync.isConnected ? "已联机" : "离线预览")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(sync.isConnected ? .green : .gray)
+                            Text(sync.isConnected ? "Connected" : "Offline")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundColor(sync.isConnected ? .white : Color(hex: "6E6E74"))
                         }
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 let slots = sync.cameraLooks.isEmpty ? defaultSlots : sync.cameraLooks
-                                ForEach(slots) { s in
+                                ForEach(slots) { slot in
                                     VStack(spacing: 4) {
-                                        Text("SLOT \(s.slot + 1)")
-                                            .font(.system(size: 9, weight: .bold))
-                                            .foregroundColor(.gray)
-                                        Text(s.used ? s.code : "空")
-                                            .font(.system(size: 14, weight: .bold))
-                                            .foregroundColor(s.used ? .white : .gray.opacity(0.6))
-                                        Text(s.used ? s.name : "可安装")
-                                            .font(.system(size: 9))
-                                            .foregroundColor(.gray)
-                                            .lineLimit(1)
+                                        Text("SLOT \(slot.slot + 1)")
+                                            .font(.system(size: 9, weight: .regular))
+                                            .tracking(0.6)
+                                            .foregroundColor(Color(hex: "6E6E74"))
+                                        if slot.used {
+                                            LeicaStackedLookCode(code: slot.code, size: 9, color: .white)
+                                        } else {
+                                            Text("—")
+                                                .font(.system(size: 14, weight: .light))
+                                                .foregroundColor(Color(hex: "4A4A50"))
+                                        }
                                     }
-                                    .frame(width: 78, height: 64)
-                                    .background(Color.leicaCard, in: RoundedRectangle(cornerRadius: 10))
+                                    .frame(width: 68, height: 60)
+                                    .background(Color(hex: "161618"), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 10)
-                                            .stroke(s.used ? Color.white.opacity(0.22) : Color.leicaBorder, lineWidth: 0.8)
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(slot.used ? Color.white.opacity(0.24) : Color.white.opacity(0.08), lineWidth: 0.9)
                                     )
                                 }
                             }
@@ -51,23 +51,26 @@ struct LooksLibraryView: View {
                     }
                     .padding(.horizontal, 16)
 
-                    // Categorized Leica Looks List
                     ForEach(LookCategory.allCases) { cat in
                         lookCategorySection(cat)
                     }
                 }
-                .padding(.vertical, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 30)
             }
             .background(Color.black.ignoresSafeArea())
             .navigationTitle("Leica Looks")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("关闭") { dismiss() }
-                        .foregroundColor(.white)
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .light))
+                            .foregroundColor(.white)
+                    }
                 }
             }
-            .navigationDestination(item: $selectedPreset) { preset in
+            .navigationDestination(for: LeicaLookPreset.self) { preset in
                 LookTransferDetailView(preset: preset)
                     .environmentObject(sync)
             }
@@ -77,74 +80,70 @@ struct LooksLibraryView: View {
 
     @ViewBuilder
     private func lookCategorySection(_ cat: LookCategory) -> some View {
-        let heading = cat == .color ? "LEICA COLOR LOOKS" : (cat == .monochrome ? "LEICA MONOCHROME LOOKS" : "CLASSIC FILM RECIPES")
         let items = LeicaLookPreset.allPresets.filter { $0.category == cat }
         VStack(alignment: .leading, spacing: 10) {
-            Text(heading)
-                .font(.system(size: 12, weight: .bold))
-                .tracking(1.1)
-                .foregroundColor(.gray)
+            Text(cat == .film ? "CLASSIC FILM STOCKS" : "LEICA \(cat.rawValue) LOOKS")
+                .font(.system(size: 11.5, weight: .regular))
+                .tracking(0.8)
+                .foregroundColor(Color(hex: "8E8E93"))
                 .padding(.horizontal, 16)
 
-            VStack(spacing: 10) {
+            VStack(spacing: 1) {
                 ForEach(items) { preset in
-                    lookRowCard(preset: preset)
+                    NavigationLink(value: preset) {
+                        lookRow(preset: preset)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 16)
         }
     }
 
-    private func lookRowCard(preset: LeicaLookPreset) -> some View {
-        let installedSlot = sync.cameraLooks.first(where: { $0.used && $0.code == preset.code })?.slot
-        return Button {
-            selectedPreset = preset
-        } label: {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color(hex: "141820"))
-                    VStack(spacing: 4) {
-                        Circle().fill(Color.leicaRed).frame(width: 7, height: 7)
-                        Text(preset.code)
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(.white)
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(preset.accentColor)
-                            .frame(width: 36, height: 4)
-                    }
-                }
-                .frame(width: 60, height: 60)
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.leicaBorder, lineWidth: 0.8))
+    @ViewBuilder
+    private func lookRow(preset: LeicaLookPreset) -> some View {
+        let installed = sync.cameraLooks.first(where: { $0.used && $0.code == preset.code })
+        HStack(spacing: 14) {
+            LeicaStackedLookCode(code: preset.code, size: 9.5, color: .white)
+                .frame(width: 48, height: 48)
+                .background(Color(hex: "1C1C1E"), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Color.white.opacity(0.12), lineWidth: 0.8)
+                )
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(preset.name)
-                            .font(.system(size: 15, weight: .semibold))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(preset.name.replacingOccurrences(of: "Leica ", with: ""))
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundColor(.white)
+                    if let inst = installed {
+                        Text("SLOT \(inst.slot + 1)")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .tracking(0.6)
                             .foregroundColor(.white)
-                        if let slot = installedSlot {
-                            Text("槽位 \(slot + 1) 已安装")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundColor(.green)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.green.opacity(0.16), in: Capsule())
-                        }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .stroke(Color.white.opacity(0.32), lineWidth: 0.8)
+                            )
                     }
-                    Text(preset.description)
-                        .font(.system(size: 12))
-                        .foregroundColor(.gray)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .foregroundColor(.gray)
+                Text(editorialCopy(for: preset))
+                    .font(.system(size: 12.5))
+                    .foregroundColor(Color(hex: "8E8E93"))
+                    .lineLimit(2)
             }
-            .padding(12)
-            .background(Color.leicaCard, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.leicaBorder, lineWidth: 0.8))
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .light))
+                .foregroundColor(Color(hex: "6E6E74"))
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color(hex: "121214"))
     }
 
     private var defaultSlots: [CameraLookSlot] {
@@ -159,20 +158,58 @@ struct LooksLibraryView: View {
     }
 }
 
-/// Interactive Before/After Split-Screen Look Installer (exact match to 7_风格传输.jpg & 24_Selenium..28_Sepia!)
+/// Official Leica editorial Look copy (matching 7_风格传输.jpg & 24_Q3_Selenium..28_Q3_Sepia)
+private func editorialCopy(for preset: LeicaLookPreset) -> String {
+    switch preset.id {
+    case "brs":
+        return "Leica Brass is a warm look with analog charm. Elevating mid tones and highlights, it radiates timeless vibrancy, reminiscent of golden hours."
+    case "cls":
+        return "Leica Classic is a look designed to bring an analog cinema look to digital photography. It is bright, has high contrast and subtle greenish shadows to achieve a unique look."
+    case "cnt":
+        return "Leica Contemporary is a look that offers a natural and modern aesthetic. It features bright shadows, natural colors, and a subtle reddish tint, providing an authentic look."
+    case "chr":
+        return "Leica Chrome is inspired by classic slide films of the 1970s. Rich crimson and cobalt separation with dense shadows deliver unmistakable editorial punch."
+    case "etn":
+        return "Leica Eternal brings high-contrast cinematic drama with warm orange highlights and cool slate shadows crafted for architectural and street light."
+    case "sel":
+        return "Leica Selenium is a look that produces a subtle brownish tint and soft contrast, reminiscent of classic selenium-toned darkroom silver gelatin prints."
+    case "blu":
+        return "Leica Blue creates a cool steel-blue monochrome tonality with crisp highlights and deep midnight shadows."
+    case "sep":
+        return "Leica Sepia evokes archival darkroom toning with warm umber midtones and gently lifted paper highlights."
+    case "bwh":
+        return "Leica B&W High Contrast delivers stark street-photography luminance, deep carbon blacks, and classic silver halide grain."
+    case "g200":
+        return "Kodak Gold 200 captures warm golden daylight highlights, nostalgic amber midtones, and lush consumer-film saturation."
+    case "p400":
+        return "Kodak Portra 400 delivers natural portrait skin tones, pastel highlight roll-off, and fine forgiving color-negative grain."
+    case "c800":
+        return "CineStill 800T brings tungsten-balanced cinema cool shadows with glowing warm practical highlights for night street scenes."
+    default:
+        return preset.description
+    }
+}
+
+/// 1:1 Recreation of Official Leica FOTOS Split-Screen Look Transfer (7_风格传输.jpg & 24_Q3_Selenium.jpg)
 struct LookTransferDetailView: View {
     @EnvironmentObject var sync: BackgroundSyncManager
+    @Environment(\.dismiss) private var dismiss
+
     let preset: LeicaLookPreset
 
     @State private var splitRatio: CGFloat = 0.50
     @State private var sampleIndex: Int = 0
     @State private var origImage: UIImage? = nil
     @State private var styledImage: UIImage? = nil
-    @State private var targetSlot: Int = 3
+    @State private var targetSlot: Int = 0
     @State private var isInstalling: Bool = false
 
     private var samplePhotos: [LocalPhoto] {
         Array(sync.localPhotos.prefix(3))
+    }
+
+    private var shortTitle: String {
+        preset.name.replacingOccurrences(of: "Leica ", with: "")
     }
 
     private var installedSlot: Int? {
@@ -180,198 +217,221 @@ struct LookTransferDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                // Interactive ORIGINAL | LOOK APPLIED Split View
-                GeometryReader { geo in
-                    let w = geo.size.width
-                    let h = geo.size.height
-                    let divX = max(24, min(w - 24, w * splitRatio))
-
-                    ZStack {
-                        if let styled = styledImage {
-                            Image(uiImage: styled)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: w, height: h)
-                                .clipped()
-                        }
-                        if let orig = origImage {
-                            Image(uiImage: orig)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: w, height: h)
-                                .clipped()
-                                .mask(
-                                    HStack(spacing: 0) {
-                                        Rectangle().frame(width: divX)
-                                        Spacer(minLength: 0)
-                                    }
-                                )
-                        }
-
-                        // Labels matching official 7_风格传输.jpg
-                        VStack {
-                            HStack {
-                                Text("ORIGINAL")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .tracking(1.1)
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.black.opacity(0.5), in: Capsule())
-                                Spacer()
-                                Text("LOOK APPLIED")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .tracking(1.1)
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.black.opacity(0.5), in: Capsule())
-                            }
-                            .padding(12)
-                            Spacer()
-                        }
-
-                        // Draggable Split Divider Line + Handle
-                        Rectangle()
-                            .fill(Color.white.opacity(0.9))
-                            .frame(width: 1.5, height: h)
-                            .position(x: divX, y: h / 2)
-
-                        Circle()
-                            .fill(Color.black.opacity(0.72))
-                            .frame(width: 30, height: 30)
-                            .overlay(
-                                Image(systemName: "chevron.left.chevron.right")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundColor(.white)
-                            )
-                            .overlay(Circle().stroke(Color.white, lineWidth: 1.2))
-                            .position(x: divX, y: h / 2)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { g in
-                                splitRatio = max(0.08, min(0.92, g.location.x / max(1, w)))
-                            }
-                    )
+        VStack(spacing: 0) {
+            // Exact 7_风格传输.jpg Top Header:  <     Brass  LEICA/BRS
+            ZStack {
+                HStack(spacing: 9) {
+                    Text(shortTitle)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundColor(.white)
+                    LeicaStackedLookCode(code: preset.code, size: 9.5, color: .white)
                 }
-                .frame(height: 290)
-                .padding(.horizontal, 16)
 
-                // 3 Switchable Preview Thumbnails (matching 7_风格传输.jpg)
-                if !samplePhotos.isEmpty {
-                    HStack(spacing: 10) {
+                HStack {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 20, weight: .light))
+                            .foregroundColor(.white)
+                            .frame(width: 44, height: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 50)
+            .background(Color.black)
+
+            // FULL-WIDTH EDGE-TO-EDGE Split Comparison Canvas (zero margins, zero corner radius — exact 7_风格传输.jpg!)
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                let divX = max(20, min(w - 20, w * splitRatio))
+
+                ZStack {
+                    if let styled = styledImage {
+                        Image(uiImage: styled)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: w, height: h)
+                            .clipped()
+                    } else {
+                        Color(hex: "141416")
+                    }
+
+                    if let orig = origImage {
+                        Image(uiImage: orig)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: w, height: h)
+                            .clipped()
+                            .mask(
+                                HStack(spacing: 0) {
+                                    Rectangle().frame(width: divX)
+                                    Spacer(minLength: 0)
+                                }
+                            )
+                    }
+
+                    // Pure Typographic Floating Labels (NO capsule pill — exact 7_风格传输.jpg & 24_Q3_Selenium.jpg!)
+                    VStack {
+                        HStack {
+                            Text("ORIGINAL")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .tracking(0.6)
+                                .foregroundColor(.white)
+                                .shadow(color: .black.opacity(0.65), radius: 4, y: 1)
+                                .frame(maxWidth: .infinity)
+                            Text("LOOK APPLIED")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .tracking(0.6)
+                                .foregroundColor(.white)
+                                .shadow(color: .black.opacity(0.65), radius: 4, y: 1)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .padding(.top, 16)
+                        Spacer()
+                    }
+
+                    // Razor-thin vertical white divider line
+                    Rectangle()
+                        .fill(Color.white.opacity(0.75))
+                        .frame(width: 1, height: h)
+                        .position(x: divX, y: h / 2)
+
+                    // Minimalist floating <   > chevrons (NO circle box — exact 24_Q3_Selenium.jpg!)
+                    HStack(spacing: 16) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.white)
+                            .shadow(color: .black.opacity(0.85), radius: 3, y: 1)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.white)
+                            .shadow(color: .black.opacity(0.85), radius: 3, y: 1)
+                    }
+                    .position(x: divX, y: h / 2)
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { g in
+                            splitRatio = max(0.06, min(0.94, g.location.x / max(1, w)))
+                        }
+                )
+            }
+            .frame(height: 318)
+
+            // 3 Sample Thumbnails Strip (offset slightly right-of-center with crisp red border on active — exact 7_风格传输.jpg!)
+            if !samplePhotos.isEmpty {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 120)
+                    HStack(spacing: 14) {
                         ForEach(Array(samplePhotos.enumerated()), id: \.element.id) { idx, item in
+                            let on = idx == sampleIndex
                             Button {
                                 sampleIndex = idx
                                 loadSplitImages()
                             } label: {
-                                LocalThumbnailImage(fileURL: sync.localFileURL(for: item))
-                                    .frame(width: 58, height: 58)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                Color(hex: "161618")
+                                    .frame(width: 64, height: 64)
+                                    .overlay(LocalThumbnailImage(url: sync.localFileURL(for: item)))
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 8)
-                                            .stroke(sampleIndex == idx ? Color.leicaRed : Color.white.opacity(0.2), lineWidth: sampleIndex == idx ? 2 : 0.8)
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(on ? Color.leicaRed : Color.clear, lineWidth: 2)
                                     )
                             }
+                            .buttonStyle(.plain)
                         }
                     }
+                    .padding(.trailing, 18)
                 }
-
-                // Editorial Look Description
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        Text(preset.name)
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundColor(.white)
-                        Text(preset.subtitle)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(preset.accentColor)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Color.leicaCard, in: RoundedRectangle(cornerRadius: 5))
-                    }
-                    Text(preset.description)
-                        .font(.system(size: 14))
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                }
-
-                // Camera Target Slot Selector (Slots 1..6)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("选择安装到相机的槽位 (LOOKS 分类)")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.gray)
-                    HStack(spacing: 8) {
-                        ForEach(0..<6, id: \.self) { s in
-                            let on = targetSlot == s
-                            let curCode = sync.cameraLooks.first(where: { $0.slot == s && $0.used })?.code
-                            Button { targetSlot = s } label: {
-                                VStack(spacing: 2) {
-                                    Text("\(s + 1)")
-                                        .font(.system(size: 13, weight: .bold))
-                                    Text(curCode ?? "空")
-                                        .font(.system(size: 9))
-                                        .foregroundColor(on ? .white.opacity(0.9) : .gray)
-                                }
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(on ? Color.leicaRed : Color.leicaCard, in: RoundedRectangle(cornerRadius: 9))
-                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(on ? Color.leicaRed : Color.leicaBorder, lineWidth: 0.8))
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 18)
-
-                // Primary CTA: Transfer to Leica M11-P (matching 24_Selenium.jpg button!)
-                VStack(spacing: 10) {
-                    Button {
-                        isInstalling = true
-                        Task {
-                            _ = await sync.installLookToCamera(preset, slot: targetSlot)
-                            isInstalling = false
-                        }
-                    } label: {
-                        HStack {
-                            if isInstalling { ProgressView().tint(.white) }
-                            Text(installedSlot != nil ? "重新传输到 Leica M11-P (槽位 \(targetSlot + 1))" : "传输并安装到 Leica M11-P")
-                                .font(.system(size: 15, weight: .semibold))
-                        }
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Color.leicaRed, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .disabled(isInstalling)
-
-                    if let slot = installedSlot {
-                        Button {
-                            Task { await sync.removeLookFromCamera(slot: slot) }
-                        } label: {
-                            Text("从相机槽位 \(slot + 1) 移除")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(.gray)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
-                                .background(Color.leicaCard, in: RoundedRectangle(cornerRadius: 12))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.leicaBorder, lineWidth: 0.8))
-                        }
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 24)
+                .padding(.top, 20)
+                .padding(.bottom, 20)
             }
-            .padding(.top, 10)
+
+            // Hairline Divider
+            Rectangle()
+                .fill(Color.white.opacity(0.14))
+                .frame(height: 0.7)
+                .padding(.horizontal, 18)
+
+            // Centered Editorial Description (exact 7_风格传输.jpg & 24_Q3_Selenium.jpg typography!)
+            Text(editorialCopy(for: preset))
+                .font(.system(size: 15, weight: .regular))
+                .lineSpacing(4.5)
+                .multilineTextAlignment(.center)
+                .foregroundColor(Color(hex: "8E8E93"))
+                .padding(.horizontal, 26)
+                .padding(.vertical, 28)
+
+            // Hairline Divider
+            Rectangle()
+                .fill(Color.white.opacity(0.14))
+                .frame(height: 0.7)
+                .padding(.horizontal, 18)
+
+            Spacer(minLength: 14)
+
+            // Subtle Camera Slot Selector + Official Outlined Transfer Button (exact 24_Q3_Selenium.jpg!)
+            VStack(spacing: 14) {
+                HStack {
+                    Text("Transferred to")
+                        .font(.system(size: 12.5, weight: .regular))
+                        .foregroundColor(Color(hex: "6E6E74"))
+                    Spacer()
+                    HStack(spacing: 6) {
+                        ForEach(0..<6, id: \.self) { slotIdx in
+                            let sel = targetSlot == slotIdx
+                            Button { targetSlot = slotIdx } label: {
+                                Text("\(slotIdx + 1)")
+                                    .font(.system(size: 11, weight: sel ? .semibold : .regular))
+                                    .foregroundColor(sel ? .white : Color(hex: "6E6E74"))
+                                    .frame(width: 24, height: 22)
+                                    .background(sel ? Color(hex: "242426") : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 5)
+                                            .stroke(sel ? Color.white.opacity(0.45) : Color.white.opacity(0.14), lineWidth: 0.8)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                // Official Leica Minimalist Outlined Transfer Button (24_Q3_Selenium.jpg!)
+                Button {
+                    isInstalling = true
+                    Task {
+                        _ = await sync.installLookToCamera(preset, slot: targetSlot)
+                        isInstalling = false
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if isInstalling { ProgressView().tint(.white) }
+                        Text(installedSlot == targetSlot
+                             ? "Transfer to Leica M11 (Slot \(targetSlot + 1))"
+                             : "Transfer to Leica M11")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundColor(.white)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Color.black, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.white.opacity(0.32), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(isInstalling)
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 26)
         }
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle(preset.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarHidden(true)
         .preferredColorScheme(.dark)
         .onAppear {
             if let existing = installedSlot {

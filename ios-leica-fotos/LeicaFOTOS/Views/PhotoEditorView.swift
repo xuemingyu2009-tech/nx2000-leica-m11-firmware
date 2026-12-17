@@ -1,12 +1,13 @@
 import SwiftUI
 
 enum EditorMode: String, CaseIterable, Identifiable {
-    case looks = "Leica Looks"
-    case adjust = "简单调色"
+    case looks = "LOOKS"
+    case adjust = "ADJUST"
     var id: String { rawValue }
 }
 
-/// Official Leica FOTOS Look & Simple Color Grading Studio (6_风格编辑.jpg)
+/// 1:1 Recreation of Official Leica FOTOS Looks Editor (6_风格编辑.jpg)
+/// + Simple Color Grading Studio
 struct PhotoEditorView: View {
     @EnvironmentObject var sync: BackgroundSyncManager
     @Environment(\.dismiss) private var dismiss
@@ -20,16 +21,19 @@ struct PhotoEditorView: View {
     @State private var lookCategory: LookCategory = .color
     @State private var presetThumbs: [String: UIImage] = [:]
     @State private var showingOriginal: Bool = false
+    @State private var showLookSliders: Bool = false
+    @State private var favoriteLookIDs: Set<String> = ["cls", "brs", "sel"]
+    @State private var filterFavoritesOnly: Bool = false
     @State private var isExporting: Bool = false
     @State private var selectedAdjustParam: Int = 0
 
-    init(photo: LocalPhoto, initialMode: EditorMode = .looks, initialLookID: String? = nil) {
+    init(photo: LocalPhoto, initialMode: EditorMode = .looks, initialLookID: String? = "cls") {
         self.photo = photo
         self._editorMode = State(initialValue: initialMode)
         var initAdj = ColorAdjustments()
         initAdj.lookID = initialLookID
         if let id = initialLookID, let p = LeicaLookPreset.allPresets.first(where: { $0.id == id }) {
-            initAdj.grain = p.defaultGrain
+            initAdj.grain = (id == "cls") ? 0.0 : p.defaultGrain
         }
         self._adjustments = State(initialValue: initAdj)
     }
@@ -39,94 +43,207 @@ struct PhotoEditorView: View {
         return LeicaLookPreset.allPresets.first(where: { $0.id == id })
     }
 
+    /// Exact ordering matching 6_风格编辑.jpg (BRS, CHR, CLS, CNT, ETN)
+    private var visiblePresets: [LeicaLookPreset] {
+        let base: [LeicaLookPreset]
+        if filterFavoritesOnly {
+            base = LeicaLookPreset.allPresets.filter { favoriteLookIDs.contains($0.id) }
+        } else {
+            let catItems = LeicaLookPreset.allPresets.filter { $0.category == lookCategory }
+            if lookCategory == .color {
+                let order = ["brs", "chr", "cls", "cnt", "etn"]
+                base = order.compactMap { id in catItems.first(where: { $0.id == id }) }
+            } else {
+                base = catItems
+            }
+        }
+        return base
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            // Top Bar
-            HStack {
-                Button("取消") { dismiss() }
-                    .font(.system(size: 15))
-                    .foregroundColor(.white.opacity(0.85))
-                Spacer()
-                Picker("", selection: $editorMode) {
-                    ForEach(EditorMode.allCases) { m in
-                        Text(m.rawValue).tag(m)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 204)
-                Spacer()
-                Button {
-                    saveFullResolution()
-                } label: {
-                    if isExporting {
-                        ProgressView().tint(.white)
+            // Full-Bleed Top Photo Canvas (exact 6_风格编辑.jpg edge-to-edge layout!)
+            GeometryReader { geo in
+                ZStack {
+                    Color.black
+                    if let img = (showingOriginal ? baseImage : (previewImage ?? baseImage)) {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
                     } else {
-                        Text("保存")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.leicaRed)
+                        ProgressView().tint(.white)
                     }
                 }
-                .disabled(isExporting)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+                .overlay(alignment: .top) {
+                    // Subtle floating top controls (cancel / save)
+                    HStack {
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 14, weight: .regular))
+                                .foregroundColor(.white)
+                                .frame(width: 34, height: 34)
+                                .background(Color.black.opacity(0.45), in: Circle())
+                        }
+                        .buttonStyle(.plain)
 
-            // Live GPU Preview Canvas (perfectly centered; press & hold to compare Original)
-            ZStack {
-                Color.black
-                if let img = (showingOriginal ? baseImage : (previewImage ?? baseImage)) {
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFit()
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 12)
-                } else {
-                    ProgressView().tint(.white)
+                        Spacer()
+
+                        Button { saveFullResolution() } label: {
+                            Group {
+                                if isExporting {
+                                    ProgressView().tint(.white)
+                                } else {
+                                    Text("Done")
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundColor(.white)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
+                            .background(Color.black.opacity(0.55), in: Capsule())
+                            .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 0.8))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isExporting)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .bottom) {
-                if showingOriginal {
-                    Text("ORIGINAL")
-                        .font(.system(size: 11, weight: .bold))
-                        .tracking(1.4)
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(Color.black.opacity(0.72), in: Capsule())
-                        .padding(.bottom, 12)
-                } else if let p = activePreset, editorMode == .looks {
-                    VStack(spacing: 2) {
-                        Text(p.name.uppercased())
+                .overlay(alignment: .bottom) {
+                    if showingOriginal {
+                        Text("ORIGINAL")
                             .font(.system(size: 11, weight: .semibold))
                             .tracking(1.2)
                             .foregroundColor(.white)
-                        Text("INTENSITY \(Int(adjustments.lookIntensity * 100))   GRAIN \(Int(adjustments.grain * 100))")
-                            .font(.system(size: 9, weight: .medium, design: .monospaced))
-                            .foregroundColor(.white.opacity(0.72))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(Color.black.opacity(0.66), in: Capsule())
-                    .padding(.bottom, 10)
-                }
-            }
-            .contentShape(Rectangle())
-            .onLongPressGesture(minimumDuration: 0.15, pressing: { p in showingOriginal = p }, perform: {})
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(Color(hex: "161618").opacity(0.88), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .padding(.bottom, 16)
+                    } else if let p = activePreset, editorMode == .looks {
+                        // Exact 6_风格编辑.jpg Floating Look HUD Card!
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                showLookSliders.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 14) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 5) {
+                                        Text("LEICA")
+                                            .font(.system(size: 13.5, weight: .light))
+                                            .tracking(0.8)
+                                            .foregroundColor(Color(hex: "B8B8BE"))
+                                        Text(p.name.replacingOccurrences(of: "Leica ", with: "").uppercased())
+                                            .font(.system(size: 13.5, weight: .semibold))
+                                            .tracking(0.8)
+                                            .foregroundColor(.white)
+                                    }
+                                    HStack(spacing: 6) {
+                                        HStack(spacing: 3) {
+                                            Text("INTENSITY")
+                                                .foregroundColor(Color(hex: "9A9AA0"))
+                                            Text("\(Int(round(adjustments.lookIntensity * 100)))")
+                                                .fontWeight(.semibold)
+                                                .foregroundColor(.white)
+                                        }
+                                        HStack(spacing: 3) {
+                                            Text("GRAIN")
+                                                .foregroundColor(Color(hex: "9A9AA0"))
+                                            Text("\(Int(round(adjustments.grain * 100)))")
+                                                .fontWeight(.semibold)
+                                                .foregroundColor(.white)
+                                        }
+                                    }
+                                    .font(.system(size: 9.5, weight: .regular))
+                                    .tracking(0.6)
+                                }
 
-            // Bottom Tool Panel (fixed height so labels NEVER clip on any iPhone)
-            VStack(spacing: 12) {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color.white.opacity(0.14))
+                                        .frame(width: 22, height: 22)
+                                    Text("i")
+                                        .font(.system(size: 11, weight: .semibold, design: .serif))
+                                        .foregroundColor(.white)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(Color(hex: "161618").opacity(0.86), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 14)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onLongPressGesture(minimumDuration: 0.15, pressing: { p in showingOriginal = p }, perform: {})
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // Bottom Pure Black Dock (exact 6_风格编辑.jpg spacing & typography!)
+            VStack(spacing: 0) {
+                // Optional Intensity/Grain Micro-Sliders Drawer (toggled via Look HUD or slider glyph on active card)
+                if showLookSliders && editorMode == .looks && adjustments.lookID != nil {
+                    VStack(spacing: 6) {
+                        compactSlider(title: "INTENSITY", value: $adjustments.lookIntensity, range: 0...1, display: "\(Int(round(adjustments.lookIntensity * 100)))")
+                        compactSlider(title: "GRAIN", value: $adjustments.grain, range: 0...1, display: "\(Int(round(adjustments.grain * 100)))")
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
+                }
+
+                // Category Row: ★   |   COLOR   MONOCHROME   FILM   ADJUST
+                HStack(spacing: 0) {
+                    Button {
+                        editorMode = .looks
+                        filterFavoritesOnly.toggle()
+                    } label: {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 14))
+                            .foregroundColor(filterFavoritesOnly ? .leicaRed : Color(hex: "C8C8CE"))
+                            .frame(width: 32, height: 32)
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    HStack(spacing: 16) {
+                        categoryButton("COLOR", active: editorMode == .looks && !filterFavoritesOnly && lookCategory == .color) {
+                            editorMode = .looks
+                            filterFavoritesOnly = false
+                            lookCategory = .color
+                        }
+                        categoryButton("MONOCHROME", active: editorMode == .looks && !filterFavoritesOnly && lookCategory == .monochrome) {
+                            editorMode = .looks
+                            filterFavoritesOnly = false
+                            lookCategory = .monochrome
+                        }
+                        categoryButton("FILM", active: editorMode == .looks && !filterFavoritesOnly && lookCategory == .film) {
+                            editorMode = .looks
+                            filterFavoritesOnly = false
+                            lookCategory = .film
+                        }
+                        categoryButton("ADJUST", active: editorMode == .adjust) {
+                            editorMode = .adjust
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 14)
+
                 if editorMode == .looks {
-                    looksPanel
+                    looksThumbnailStrip
                 } else {
                     simpleColorGradingPanel
                 }
             }
-            .padding(.top, 12)
             .padding(.bottom, 22)
             .fixedSize(horizontal: false, vertical: true)
-            .background(Color(hex: "0C0D10"))
-            .overlay(Divider(), alignment: .top)
+            .background(Color.black)
         }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -138,82 +255,107 @@ struct PhotoEditorView: View {
         }
     }
 
-    // MARK: - Panel 1: Leica Looks Selector (exact 6_风格编辑.jpg layout)
-    private var looksPanel: some View {
-        VStack(spacing: 12) {
-            // Intensity & Grain Sliders when a Look is active
-            if adjustments.lookID != nil {
-                VStack(spacing: 6) {
-                    compactSlider(title: "强度", value: $adjustments.lookIntensity, range: 0...1, display: "\(Int(adjustments.lookIntensity * 100))%")
-                    compactSlider(title: "颗粒", value: $adjustments.grain, range: 0...1, display: "\(Int(adjustments.grain * 100))")
-                }
-                .padding(.horizontal, 18)
-            }
+    private func categoryButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: active ? .medium : .regular))
+                .tracking(0.8)
+                .foregroundColor(active ? .white : Color(hex: "6E6E74"))
+        }
+        .buttonStyle(.plain)
+    }
 
-            // Category Tabs: COLOR | MONOCHROME | FILM
-            HStack(spacing: 22) {
-                Button {
-                    adjustments.lookID = nil
-                    adjustments.grain = 0
-                } label: {
-                    Text("原图")
-                        .font(.system(size: 11, weight: adjustments.lookID == nil ? .bold : .medium))
-                        .foregroundColor(adjustments.lookID == nil ? .white : .gray)
-                }
-                ForEach(LookCategory.allCases) { cat in
-                    let on = lookCategory == cat
-                    Button { lookCategory = cat } label: {
-                        Text(cat.rawValue)
-                            .font(.system(size: 11, weight: on ? .bold : .medium))
-                            .tracking(1.1)
-                            .foregroundColor(on ? .white : .gray)
-                    }
-                }
-            }
+    // MARK: - 1:1 Official 5-Card Portrait Look Filmstrip (6_风格编辑.jpg)
+    private var looksThumbnailStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(visiblePresets) { preset in
+                    let selected = adjustments.lookID == preset.id
+                    let isFav = favoriteLookIDs.contains(preset.id)
 
-            // Horizontal Filmstrip of Live-Rendered Look Thumbnails (LEICA BRS, CLS, CNT...)
-            let items = LeicaLookPreset.allPresets.filter { $0.category == lookCategory }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(items) { preset in
-                        let selected = adjustments.lookID == preset.id
-                        Button {
-                            adjustments.lookID = preset.id
-                            adjustments.lookIntensity = 1.0
-                            adjustments.grain = preset.defaultGrain
-                        } label: {
-                            VStack(spacing: 6) {
-                                Color.leicaSurface
-                                    .frame(width: 64, height: 74)
-                                    .overlay {
-                                        if let thumb = presetThumbs[preset.id] {
-                                            Image(uiImage: thumb)
-                                                .resizable()
-                                                .scaledToFill()
-                                        }
+                    VStack(spacing: 8) {
+                        ZStack {
+                            Color(hex: "18181A")
+                                .frame(width: 68, height: 88)
+                                .overlay {
+                                    if let thumb = presetThumbs[preset.id] {
+                                        Image(uiImage: thumb)
+                                            .resizable()
+                                            .scaledToFill()
                                     }
-                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .stroke(selected ? Color.leicaRed : Color.white.opacity(0.14), lineWidth: selected ? 2.2 : 0.8)
-                                    )
-                                Text(preset.subtitle)
-                                    .font(.system(size: 9, weight: selected ? .bold : .medium))
-                                    .tracking(0.6)
-                                    .foregroundColor(selected ? .white : .gray)
-                                    .lineLimit(1)
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(selected ? Color.white : Color.clear, lineWidth: 1.6)
+                                )
+                                .onTapGesture {
+                                    if selected {
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            showLookSliders.toggle()
+                                        }
+                                    } else {
+                                        adjustments.lookID = preset.id
+                                        adjustments.lookIntensity = 1.0
+                                        adjustments.grain = preset.defaultGrain
+                                    }
+                                }
+
+                            // Exact 6_风格编辑.jpg top-left star & top-right sliders overlay on active card!
+                            if selected {
+                                VStack {
+                                    HStack {
+                                        Button {
+                                            if isFav { favoriteLookIDs.remove(preset.id) }
+                                            else { favoriteLookIDs.insert(preset.id) }
+                                        } label: {
+                                            Image(systemName: isFav ? "star.fill" : "star")
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundColor(.white)
+                                                .shadow(color: .black.opacity(0.85), radius: 2, y: 1)
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        Spacer()
+
+                                        Button {
+                                            withAnimation(.easeInOut(duration: 0.2)) {
+                                                showLookSliders.toggle()
+                                            }
+                                        } label: {
+                                            Image(systemName: "slider.horizontal.3")
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundColor(.white)
+                                                .shadow(color: .black.opacity(0.85), radius: 2, y: 1)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    .padding(6)
+                                    Spacer()
+                                }
+                                .frame(width: 68, height: 88)
                             }
-                            .frame(width: 72)
                         }
-                        .buttonStyle(.plain)
+
+                        // Exact Two-Line Stacked Label: LEICA / CLS
+                        VStack(spacing: 0.5) {
+                            Text(preset.category == .film ? "FILM" : "LEICA")
+                                .font(.system(size: 10.5, weight: selected ? .medium : .regular))
+                                .tracking(0.6)
+                            Text(preset.code)
+                                .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                                .tracking(0.8)
+                        }
+                        .foregroundColor(selected ? .white : Color(hex: "8E8E93"))
                     }
+                    .frame(width: 68)
                 }
-                .padding(.horizontal, 16)
             }
+            .padding(.horizontal, 14)
         }
     }
 
-    // MARK: - Panel 2: Simple Color Grading (曝光/对比度/高光/阴影/饱和度/色温/色调/暗角/锐化)
+    // MARK: - Simple Color Grading Dock (matching Leica pure-black minimalist aesthetic)
     private struct AdjustSpec: Identifiable {
         let id: Int
         let icon: String
@@ -222,42 +364,44 @@ struct PhotoEditorView: View {
     }
 
     private let adjustSpecs: [AdjustSpec] = [
-        .init(id: 0, icon: "sun.max", title: "曝光", range: -2...2),
-        .init(id: 1, icon: "circle.lefthalf.filled", title: "对比度", range: -50...50),
-        .init(id: 2, icon: "sparkles", title: "高光", range: -100...100),
-        .init(id: 3, icon: "moon.fill", title: "阴影", range: -100...100),
-        .init(id: 4, icon: "drop.halffull", title: "饱和度", range: -100...100),
-        .init(id: 5, icon: "thermometer.medium", title: "色温", range: -50...50),
-        .init(id: 6, icon: "paintpalette", title: "色调", range: -50...50),
-        .init(id: 7, icon: "circle.dashed", title: "暗角", range: 0...100),
-        .init(id: 8, icon: "triangle", title: "锐化", range: 0...100),
-        .init(id: 9, icon: "camera.aperture", title: "颗粒", range: 0...100)
+        .init(id: 0, icon: "sun.max", title: "EXPOSURE", range: -2...2),
+        .init(id: 1, icon: "circle.lefthalf.filled", title: "CONTRAST", range: -50...50),
+        .init(id: 2, icon: "sparkles", title: "HIGHLIGHTS", range: -100...100),
+        .init(id: 3, icon: "moon", title: "SHADOWS", range: -100...100),
+        .init(id: 4, icon: "drop", title: "SATURATION", range: -100...100),
+        .init(id: 5, icon: "thermometer.medium", title: "WARMTH", range: -50...50),
+        .init(id: 6, icon: "paintpalette", title: "TINT", range: -50...50),
+        .init(id: 7, icon: "circle.dashed", title: "VIGNETTE", range: 0...100),
+        .init(id: 8, icon: "triangle", title: "SHARPEN", range: 0...100),
+        .init(id: 9, icon: "camera.aperture", title: "GRAIN", range: 0...100)
     ]
 
     private var simpleColorGradingPanel: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             let spec = adjustSpecs[selectedAdjustParam]
             let binding = bindingForParam(spec.id)
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 HStack {
                     Text(spec.title)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 11, weight: .medium))
+                        .tracking(1.0)
                         .foregroundColor(.white)
                     Spacer()
                     Text(formatParamValue(spec.id, binding.wrappedValue))
-                        .font(.system(size: 13, weight: .medium, design: .monospaced))
-                        .foregroundColor(.leicaRed)
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .foregroundColor(.white)
                     if !adjustments.isDefault {
-                        Button("重置") {
+                        Button("RESET") {
                             adjustments = ColorAdjustments()
                         }
-                        .font(.system(size: 12))
-                        .foregroundColor(.gray)
-                        .padding(.leading, 8)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .tracking(0.8)
+                        .foregroundColor(Color(hex: "8E8E93"))
+                        .padding(.leading, 10)
                     }
                 }
                 Slider(value: binding, in: spec.range)
-                    .tint(.leicaRed)
+                    .tint(.white)
             }
             .padding(.horizontal, 18)
 
@@ -270,16 +414,18 @@ struct PhotoEditorView: View {
                         Button { selectedAdjustParam = item.id } label: {
                             VStack(spacing: 5) {
                                 Image(systemName: item.icon)
-                                    .font(.system(size: 16))
-                                    .foregroundColor(on ? .white : (modified ? .leicaRed : .gray))
-                                    .frame(width: 44, height: 44)
-                                    .background(on ? Color.leicaSurface : Color.leicaCard, in: Circle())
-                                    .overlay(Circle().stroke(on ? Color.leicaRed : Color.leicaBorder, lineWidth: on ? 1.5 : 0.8))
+                                    .font(.system(size: 15, weight: .light))
+                                    .foregroundColor(on ? .white : (modified ? .leicaRed : Color(hex: "8E8E93")))
+                                    .frame(width: 42, height: 42)
+                                    .background(Color(hex: "161618"), in: Circle())
+                                    .overlay(Circle().stroke(on ? Color.white : Color.white.opacity(0.14), lineWidth: on ? 1.4 : 0.8))
                                 Text(item.title)
-                                    .font(.system(size: 10, weight: on ? .semibold : .regular))
-                                    .foregroundColor(on ? .white : .gray)
+                                    .font(.system(size: 8.5, weight: on ? .semibold : .regular))
+                                    .tracking(0.5)
+                                    .foregroundColor(on ? .white : Color(hex: "7E7E84"))
                             }
                         }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -314,15 +460,16 @@ struct PhotoEditorView: View {
     private func compactSlider(title: String, value: Binding<Double>, range: ClosedRange<Double>, display: String) -> some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(.gray)
-                .frame(width: 34, alignment: .leading)
+                .font(.system(size: 10, weight: .medium))
+                .tracking(0.8)
+                .foregroundColor(Color(hex: "8E8E93"))
+                .frame(width: 64, alignment: .leading)
             Slider(value: value, in: range)
                 .tint(.white)
             Text(display)
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundColor(.white)
-                .frame(width: 40, alignment: .trailing)
+                .frame(width: 32, alignment: .trailing)
         }
     }
 
@@ -375,7 +522,7 @@ struct PhotoEditorView: View {
                     self.sync.saveEditedCopy(original: self.photo, jpegData: data, lookName: lookName)
                     self.dismiss()
                 } else {
-                    self.sync.showToast("导出失败")
+                    self.sync.showToast("Export failed")
                 }
             }
         }
