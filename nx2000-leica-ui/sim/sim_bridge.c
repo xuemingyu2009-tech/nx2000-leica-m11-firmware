@@ -878,10 +878,11 @@ void sim_touch(int etype, int lx, int ly) {
         int n = film_list_group(g_film_browse_grp, items);
         if (ly >= 48 && ly < 94) {
             int ng = -1;
-            if (lx >= 80 && lx < 240) ng = FILM_GRP_COLOUR;
-            else if (lx >= 240 && lx < 400) ng = FILM_GRP_SLIDE;
-            else if (lx >= 400 && lx < 560) ng = FILM_GRP_BW;
-            else if (lx >= 560 && lx < 720) ng = FILM_GRP_CINE;
+            if (lx >= 50 && lx < 190) ng = FILM_GRP_COLOUR;
+            else if (lx >= 190 && lx < 330) ng = FILM_GRP_SLIDE;
+            else if (lx >= 330 && lx < 470) ng = FILM_GRP_BW;
+            else if (lx >= 470 && lx < 610) ng = FILM_GRP_CINE;
+            else if (lx >= 610 && lx < 750) ng = FILM_GRP_LOOKS;
             if (ng >= 0) {
                 g_film_browse_grp = ng;
                 g_film_browse_pos = 0;

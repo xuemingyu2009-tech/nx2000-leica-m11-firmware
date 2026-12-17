@@ -14,7 +14,8 @@ enum {
     FILM_GRP_SLIDE  = 1,
     FILM_GRP_BW     = 2,
     FILM_GRP_CINE   = 3,
-    FILM_GRP_COUNT  = 4
+    FILM_GRP_LOOKS  = 4,
+    FILM_GRP_COUNT  = 5
 };
 
 typedef struct {
@@ -43,7 +44,191 @@ typedef struct {
     const char *desc;
 } FilmStock;
 
-static const FilmStock FILM_STOCKS[] = {
+static char g_clook_name[MFILM_CUSTOM_SLOTS][28] = {
+    "Leica Brass", "Leica Classic", "Leica Selenium", "", "", ""
+};
+static char g_clook_code[MFILM_CUSTOM_SLOTS][8] = {
+    "BRS", "CLS", "SEL", "", "", ""
+};
+static char g_clook_desc[MFILM_CUSTOM_SLOTS][56] = {
+    "Warm golden analog charm, elevated highlights",
+    "Analog cinema contrast with greenish depth",
+    "Classic selenium-toned silver monochrome",
+    "", "", ""
+};
+static uint32_t g_clook_accent[MFILM_CUSTOM_SLOTS] = {
+    0xFFD49B3Au, 0xFF3E8E68u, 0xFF9A8B78u, 0xFFE2001Au, 0xFFE2001Au, 0xFFE2001Au
+};
+static uint32_t g_clook_ver = 0;
+
+#ifdef HOST_PREVIEW
+#define FILM_LOOKS_CFG_PATH "/tmp/m11_looks_demo.cfg"
+#else
+#define FILM_LOOKS_CFG_PATH "/mnt/mmc/M11-LOOKS.CFG"
+#endif
+#define FILM_LOOKS_VER_PATH "/tmp/m11_looks_ver"
+
+static int film_parse_signed(const char **pp) {
+    const char *p = *pp;
+    while (*p == ' ' || *p == ',') p++;
+    int neg = 0;
+    if (*p == '-') { neg = 1; p++; }
+    else if (*p == '+') p++;
+    int v = 0;
+    while (*p >= '0' && *p <= '9') { v = v * 10 + (*p - '0'); p++; }
+    if (*p == ',') p++;
+    *pp = p;
+    return neg ? -v : v;
+}
+
+static uint32_t film_parse_hex32(const char *s) {
+    uint32_t v = 0;
+    for (int i = 0; s[i]; i++) {
+        char c = s[i];
+        uint32_t d;
+        if (c >= '0' && c <= '9') d = (uint32_t)(c - '0');
+        else if (c >= 'A' && c <= 'F') d = (uint32_t)(c - 'A' + 10);
+        else if (c >= 'a' && c <= 'f') d = (uint32_t)(c - 'a' + 10);
+        else continue;
+        v = (v << 4) | d;
+    }
+    return 0xFF000000u | (v & 0x00FFFFFFu);
+}
+
+static void film_custom_looks_sync_stock(int slot);
+
+static void film_custom_looks_load(void) {
+#ifdef HOST_PREVIEW
+    FILE *f = fopen(FILM_LOOKS_CFG_PATH, "rb");
+    if (!f) return;
+    char buf[2048];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+#else
+    long fd = sc3(SYS_OPEN, (long)FILM_LOOKS_CFG_PATH, O_RDONLY, 0);
+    if (fd < 0) return;
+    char buf[2048];
+    long n = sc3(SYS_READ, fd, (long)buf, (long)(sizeof(buf) - 1));
+    sc1(SYS_CLOSE, fd);
+    if (n <= 0) return;
+#endif
+    buf[n] = 0;
+    for (int s = 0; s < MFILM_CUSTOM_SLOTS; s++) g_custom_look_used[s] = 0;
+    const char *p = buf;
+    while (*p) {
+        const char *eol = p;
+        while (*eol && *eol != '\n' && *eol != '\r') eol++;
+        if (eol > p && *p >= '0' && *p <= '5' && p[1] == '|') {
+            int slot = *p - '0';
+            const char *q = p + 2;
+            char flds[5][64];
+            for (int f_i = 0; f_i < 5; f_i++) flds[f_i][0] = 0;
+            for (int f_i = 0; f_i < 4 && q < eol; f_i++) {
+                int o = 0;
+                while (q < eol && *q != '|') { if (o + 1 < 64) flds[f_i][o++] = *q; q++; }
+                flds[f_i][o] = 0;
+                if (q < eol && *q == '|') q++;
+            }
+            if (slot >= 0 && slot < MFILM_CUSTOM_SLOTS && flds[0][0] && flds[1][0]) {
+                str_copy(g_clook_code[slot], flds[0], sizeof(g_clook_code[slot]));
+                str_copy(g_clook_name[slot], flds[1], sizeof(g_clook_name[slot]));
+                str_copy(g_clook_desc[slot], flds[2], sizeof(g_clook_desc[slot]));
+                g_clook_accent[slot] = film_parse_hex32(flds[3]);
+                MFilmLook *lk = &g_custom_looks[slot];
+                memset(lk, 0, sizeof(*lk));
+                lk->ev = (int16_t)film_parse_signed(&q);
+                lk->sat = (int16_t)film_parse_signed(&q);
+                for (int k = 0; k < 3; k++) lk->cont[k] = (int16_t)film_parse_signed(&q);
+                for (int k = 0; k < 3; k++) lk->pivot[k] = (int16_t)film_parse_signed(&q);
+                for (int k = 0; k < 3; k++) lk->blk[k] = (uint8_t)film_parse_signed(&q);
+                for (int k = 0; k < 3; k++) lk->wht[k] = (uint8_t)film_parse_signed(&q);
+                for (int k = 0; k < 9; k++) lk->mat[k] = (int16_t)film_parse_signed(&q);
+                lk->is_mono = (uint8_t)(film_parse_signed(&q) ? 1 : 0);
+                for (int k = 0; k < 3; k++) lk->mono[k] = (uint8_t)film_parse_signed(&q);
+                lk->hal_str = (uint8_t)film_parse_signed(&q);
+                lk->hal_thr = (uint8_t)film_parse_signed(&q);
+                for (int k = 0; k < 3; k++) lk->hal_rgb[k] = (uint8_t)film_parse_signed(&q);
+                lk->grain_amp = (uint8_t)film_parse_signed(&q);
+                g_custom_look_used[slot] = 1;
+                film_custom_looks_sync_stock(slot);
+            }
+        }
+        p = eol;
+        while (*p == '\n' || *p == '\r') p++;
+    }
+}
+
+static void film_custom_looks_save(void) {
+    char buf[2048], nb[16];
+    buf[0] = 0;
+    for (int s = 0; s < MFILM_CUSTOM_SLOTS; s++) {
+        if (!g_custom_look_used[s]) continue;
+        const MFilmLook *lk = &g_custom_looks[s];
+        char s1[3] = { (char)('0' + s), '|', 0 };
+        str_cat(buf, s1, sizeof(buf));
+        str_cat(buf, g_clook_code[s], sizeof(buf)); str_cat(buf, "|", sizeof(buf));
+        str_cat(buf, g_clook_name[s], sizeof(buf)); str_cat(buf, "|", sizeof(buf));
+        str_cat(buf, g_clook_desc[s], sizeof(buf)); str_cat(buf, "|", sizeof(buf));
+        static const char hx[17] = "0123456789ABCDEF";
+        char hc[7];
+        uint32_t a = g_clook_accent[s] & 0x00FFFFFFu;
+        for (int k = 5; k >= 0; k--) { hc[k] = hx[a & 15u]; a >>= 4; }
+        hc[6] = 0;
+        str_cat(buf, hc, sizeof(buf)); str_cat(buf, "|", sizeof(buf));
+        int vals[32] = {
+            lk->ev, lk->sat,
+            lk->cont[0], lk->cont[1], lk->cont[2],
+            lk->pivot[0], lk->pivot[1], lk->pivot[2],
+            lk->blk[0], lk->blk[1], lk->blk[2],
+            lk->wht[0], lk->wht[1], lk->wht[2],
+            lk->mat[0], lk->mat[1], lk->mat[2], lk->mat[3], lk->mat[4], lk->mat[5], lk->mat[6], lk->mat[7], lk->mat[8],
+            lk->is_mono, lk->mono[0], lk->mono[1], lk->mono[2],
+            lk->hal_str, lk->hal_thr, lk->hal_rgb[0], lk->hal_rgb[1], lk->hal_rgb[2]
+        };
+        for (int k = 0; k < 32; k++) {
+            int_to_str(vals[k], nb);
+            str_cat(buf, nb, sizeof(buf));
+            str_cat(buf, ",", sizeof(buf));
+        }
+        int_to_str(lk->grain_amp, nb);
+        str_cat(buf, nb, sizeof(buf));
+        str_cat(buf, "\n", sizeof(buf));
+    }
+#ifdef HOST_PREVIEW
+    FILE *f = fopen(FILM_LOOKS_CFG_PATH, "wb");
+    if (f) { fwrite(buf, 1, (size_t)str_len(buf), f); fclose(f); }
+#else
+    long fd = sc3(SYS_OPEN, (long)FILM_LOOKS_CFG_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) {
+        write_all((int)fd, buf, (uint32_t)str_len(buf));
+        sc1(SYS_CLOSE, fd);
+    }
+#endif
+}
+
+static int film_custom_looks_poll_reload(void) {
+#ifdef HOST_PREVIEW
+    return 0;
+#else
+    long fd = sc3(SYS_OPEN, (long)FILM_LOOKS_VER_PATH, O_RDONLY, 0);
+    if (fd < 0) return 0;
+    char b[24];
+    long n = sc3(SYS_READ, fd, (long)b, (long)(sizeof(b) - 1));
+    sc1(SYS_CLOSE, fd);
+    if (n <= 0) return 0;
+    b[n] = 0;
+    uint32_t v = 0;
+    for (int i = 0; b[i] >= '0' && b[i] <= '9'; i++) v = v * 10u + (uint32_t)(b[i] - '0');
+    if (v != g_clook_ver) {
+        g_clook_ver = v;
+        film_custom_looks_load();
+        return 1;
+    }
+    return 0;
+#endif
+}
+
+static FilmStock FILM_STOCKS[MFILM_TOTAL_LOOKS] = {
     /* 0: Digital Standard (OFF) */
     {
         FILM_GRP_COLOUR, 0, 0, 0, 0,
@@ -179,14 +364,30 @@ static const FilmStock FILM_STOCKS[] = {
         0xFF2C3E44u, 0xFFE49A28u, 0xFFD43228u, 0xFFF4F6F8u, 0xFFE49A28u,
         "CINESTILL", "CineStill 400T", "CINE", "400T", "400T", "ECN-2", "RETRO / DAY",
         "M-Film cine look, cool shadows"
-    }
+    },
+    /* 17..22: 6 User-Installable Leica Looks (transferred from iPhone Leica FOTOS App!) */
+    { FILM_GRP_LOOKS, 0, 200, 0, 0, 5, 1, 0, 0, 0, 0xFF141820u, 0xFFD49B3Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFD49B3Au, "LEICA", g_clook_name[0], "LEICA", g_clook_code[0], g_clook_code[0], "LOOK", "LEICA LOOK", g_clook_desc[0] },
+    { FILM_GRP_LOOKS, 0, 200, 0, 0, 5, 0, 0, 1, 0, 0xFF141820u, 0xFF3E8E68u, 0xFFE2001Au, 0xFFF4F6F8u, 0xFF3E8E68u, "LEICA", g_clook_name[1], "LEICA", g_clook_code[1], g_clook_code[1], "LOOK", "LEICA LOOK", g_clook_desc[1] },
+    { FILM_GRP_LOOKS, 1, 400, 0, 0, 8, 0, 0, 1, 0, 0xFF141820u, 0xFF9A8B78u, 0xFFE2001Au, 0xFFF4F6F8u, 0xFF9A8B78u, "LEICA", g_clook_name[2], "LEICA", g_clook_code[2], g_clook_code[2], "LOOK", "LEICA LOOK", g_clook_desc[2] },
+    { FILM_GRP_LOOKS, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0xFF141820u, 0xFFE2001Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFE2001Au, "LEICA", g_clook_name[3], "LEICA", g_clook_code[3], g_clook_code[3], "LOOK", "LEICA LOOK", g_clook_desc[3] },
+    { FILM_GRP_LOOKS, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0xFF141820u, 0xFFE2001Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFE2001Au, "LEICA", g_clook_name[4], "LEICA", g_clook_code[4], g_clook_code[4], "LOOK", "LEICA LOOK", g_clook_desc[4] },
+    { FILM_GRP_LOOKS, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0xFF141820u, 0xFFE2001Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFE2001Au, "LEICA", g_clook_name[5], "LEICA", g_clook_code[5], g_clook_code[5], "LOOK", "LEICA LOOK", g_clook_desc[5] }
 };
 
-#define FILM_STOCK_COUNT ((int)(sizeof(FILM_STOCKS) / sizeof(FILM_STOCKS[0])))
+#define FILM_STOCK_COUNT MFILM_TOTAL_LOOKS
 
 static const char *const FILM_GROUP_NAMES[FILM_GRP_COUNT] = {
-    "COLOUR", "SLIDE", "B&W", "CINE"
+    "COLOUR", "SLIDE", "B&W", "CINE", "LOOKS"
 };
+
+static void film_custom_looks_sync_stock(int slot) {
+    if (slot < 0 || slot >= MFILM_CUSTOM_SLOTS) return;
+    FilmStock *fs = &FILM_STOCKS[17 + slot];
+    fs->is_bw = g_custom_looks[slot].is_mono;
+    fs->band_col = g_clook_accent[slot];
+    fs->badge_col = g_clook_accent[slot];
+    fs->pw_type = g_custom_looks[slot].is_mono ? 8 : 5;
+}
 
 static int g_film_active_idx = 0;   /* 0 = No unfinished roll loaded, 1..N-1 = active roll stock */
 static int g_film_browse_grp = 0;   /* Active shelf tab 0..3 */
@@ -506,8 +707,9 @@ static void roll_record_shot(const char *jpg_path, const CamState *st) {
 
 static int film_list_group(int grp, int out_idx[16]) {
     int n = 0;
-    /* Start from 1 so every card on the Film Selection screen is an authentic 35mm film stock */
+    /* Start from 1 so every card on the Film Selection screen is an authentic 35mm film stock or installed Leica Look */
     for (int i = 1; i < FILM_STOCK_COUNT && n < 16; i++) {
+        if (i >= 17 && !g_custom_look_used[i - 17]) continue;
         if (FILM_STOCKS[i].group == grp) out_idx[n++] = i;
     }
     return n;
@@ -697,8 +899,38 @@ static void mfilm_decode_tab(int tab_idx) {
     g_mfilm_tab_ready[tab_idx] = 1;
 }
 
-/* Blit real scanned 35mm film box end-tab memo card (from Film Packaging Archive) */
+/* Anodized obsidian Leica Look card renderer for user-installed Looks (stock_idx 17..22) */
+static void draw_leica_look_card(int cx, int cy, int cw, int ch, int is_hero, int light256, int slot) {
+    if (slot < 0 || slot >= MFILM_CUSTOM_SLOTS) return;
+    int x0 = cx - (cw >> 1), y0 = cy - (ch >> 1);
+    uint32_t acc = g_clook_accent[slot];
+    uint32_t bg  = is_hero ? 0xFF141820u : 0xFF0C0F14u;
+    uint32_t bd  = is_hero ? 0xFF424C58u : 0xFF242A32u;
+    if (light256 < 220) {
+        uint32_t r = (((acc >> 16) & 0xFFu) * (uint32_t)light256) >> 8;
+        uint32_t g = (((acc >> 8)  & 0xFFu) * (uint32_t)light256) >> 8;
+        uint32_t b = ((acc & 0xFFu)         * (uint32_t)light256) >> 8;
+        acc = 0xFF000000u | (r << 16) | (g << 8) | b;
+    }
+    fill_round_rect(x0, y0, cw, ch, is_hero ? 8 : 6, bg, bd, 1);
+    /* Top accent bar & Leica Red Dot */
+    fill_rect(x0 + 14, y0 + ch - 20, cw - 28, 6, acc);
+    fill_circle(x0 + 24, y0 + 24, is_hero ? 9 : 6, is_hero ? C_RED : 0xFF701418u);
+    if (is_hero) {
+        draw_text(x0 + 40, y0 + 18, "LEICA LOOK", 1, C_GRAY);
+        draw_text_center_v(cx, cy - 10, g_clook_code[slot], 4, C_WHITE);
+        draw_text_center_v(cx, cy + 32, g_clook_name[slot], 1, acc);
+    } else {
+        draw_text_center_v(cx, cy - 4, g_clook_code[slot], 3, C_GRAY);
+    }
+}
+
+/* Blit real scanned 35mm film box end-tab memo card (from Film Packaging Archive) or installed Leica Look card */
 static void draw_film_memo_card(int cx, int cy, int cw, int ch, int is_hero, int light256, int stock_idx) {
+    if (stock_idx >= 17 && stock_idx < MFILM_TOTAL_LOOKS) {
+        draw_leica_look_card(cx, cy, cw, ch, is_hero, light256, stock_idx - 17);
+        return;
+    }
     int tab_idx = stock_idx - 1;
     if (tab_idx < 0 || tab_idx >= MFILM_TAB_COUNT) return;
     mfilm_decode_tab(tab_idx);
@@ -844,6 +1076,11 @@ static void render_film_carousel_band(void) {
 
     int items[16];
     int n = film_list_group(g_film_browse_grp, items);
+    if (n <= 0) {
+        draw_text_center(400, 194, "NO LEICA LOOKS INSTALLED", 2, C_GRAY);
+        draw_text_center(400, 228, "Transfer Looks from iPhone Leica FOTOS App", 1, C_DIM);
+        return;
+    }
     if (g_film_browse_pos < 0) g_film_browse_pos = 0;
     if (g_film_browse_pos >= n) g_film_browse_pos = n - 1;
 
@@ -851,7 +1088,8 @@ static void render_film_carousel_band(void) {
     const FilmStock *fcur = &FILM_STOCKS[items[g_film_browse_pos]];
     char full_name[44];
     if ((fcur->name[0] == 'C' && fcur->name[1] == 'i' && fcur->name[2] == 'n') ||
-        (fcur->name[0] == 'K' && fcur->name[1] == 'o' && fcur->name[2] == 'd')) {
+        (fcur->name[0] == 'K' && fcur->name[1] == 'o' && fcur->name[2] == 'd') ||
+        (fcur->name[0] == 'L' && fcur->name[1] == 'e' && fcur->name[2] == 'i')) {
         str_copy(full_name, fcur->name, sizeof(full_name));
     } else {
         str_copy(full_name, fcur->brand, sizeof(full_name));
@@ -885,8 +1123,8 @@ static void render_film_screen(const CamState *st) {
     fill_rect(0, 0, LW, LH, C_BLACK);
     draw_top_header(st, "FILM SIMULATION", 1);
 
-    /* 1. Austere Monochrome Category Tabs (COLOUR | SLIDE | B&W | CINE) */
-    const int tab_cx[FILM_GRP_COUNT] = { 160, 320, 480, 640 };
+    /* 1. Austere Monochrome Category Tabs (COLOUR | SLIDE | B&W | CINE | LOOKS) */
+    const int tab_cx[FILM_GRP_COUNT] = { 120, 260, 400, 540, 680 };
     for (int g = 0; g < FILM_GRP_COUNT; g++) {
         int act = (g == g_film_browse_grp);
         draw_text_center_v(tab_cx[g], 70, FILM_GROUP_NAMES[g], 2, act ? C_WHITE : C_DIM);
@@ -902,8 +1140,8 @@ static void render_film_screen(const CamState *st) {
     int items[16];
     int n = film_list_group(g_film_browse_grp, items);
     if (g_film_browse_pos < 0) g_film_browse_pos = 0;
-    if (g_film_browse_pos >= n) g_film_browse_pos = n - 1;
-    int cur_idx = items[g_film_browse_pos];
+    if (n > 0 && g_film_browse_pos >= n) g_film_browse_pos = n - 1;
+    int cur_idx = (n > 0) ? items[g_film_browse_pos] : 0;
     int is_loaded = (cur_idx == g_film_active_idx);
 
     /* 3. Leica M11-P Monochrome Home-Style Bottom Tiles (x=31..769, y=386..456, 1px steel borders) */

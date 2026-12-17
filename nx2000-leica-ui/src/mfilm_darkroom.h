@@ -78,6 +78,26 @@ static const MFilmLook MFILM_LOOKS[17] = {
       {1010,10,0, 5,1000,15, 5,25,1030}, 0, {0,0,0}, 95, 226, {255,68,16}, 20 }
 };
 
+/* 6 User-Installable Leica Looks slots (indices 17..22, synced from iPhone Leica FOTOS App!) */
+#define MFILM_CUSTOM_SLOTS 6
+#define MFILM_TOTAL_LOOKS  (17 + MFILM_CUSTOM_SLOTS)
+
+static MFilmLook g_custom_looks[MFILM_CUSTOM_SLOTS] = {
+    /* Slot 0 default: Leica Brass (BRS) — warm golden analog charm, elevated midtones */
+    { 80, 1080, {192,188,180}, {-95,-20,70}, {8,6,4}, {251,246,234},
+      {1055,22,-16, 10,1000,-6, -16,12,945}, 0, {0,0,0}, 10, 238, {255,155,75}, 12 },
+    /* Slot 1 default: Leica Classic (CLS) — cinema contrast, subtle greenish depth */
+    { -30, 960, {212,210,204}, {18,-36,24}, {4,7,6}, {248,249,244},
+      {990,14,-8, 12,1020,8, -8,18,975}, 0, {0,0,0}, 8, 240, {255,140,85}, 14 },
+    /* Slot 2 default: Leica Selenium (SEL) — classic warm-brownish selenium-toned B&W */
+    { 20, 0, {196,196,196}, {20,20,20}, {6,5,4}, {249,246,240},
+      {1035,0,0, 0,995,0, 0,0,940}, 1, {38,50,12}, 10, 238, {255,248,236}, 16 },
+    { 0, 1000, {180,180,180}, {0,0,0}, {0,0,0}, {255,255,255}, {1000,0,0,0,1000,0,0,0,1000}, 0, {30,59,11}, 0, 245, {255,70,16}, 0 },
+    { 0, 1000, {180,180,180}, {0,0,0}, {0,0,0}, {255,255,255}, {1000,0,0,0,1000,0,0,0,1000}, 0, {30,59,11}, 0, 245, {255,70,16}, 0 },
+    { 0, 1000, {180,180,180}, {0,0,0}, {0,0,0}, {255,255,255}, {1000,0,0,0,1000,0,0,0,1000}, 0, {30,59,11}, 0, 245, {255,70,16}, 0 }
+};
+static uint8_t g_custom_look_used[MFILM_CUSTOM_SLOTS] = { 1, 1, 1, 0, 0, 0 };
+
 /* ---- 1. Minimal Freestanding 1/4-Scale (2x2 Block IDCT) Baseline JPEG Decoder ---- */
 typedef struct {
     uint8_t  bits[17];
@@ -667,8 +687,10 @@ static void mfilm_box_blur(uint8_t *src, uint8_t *tmp, int w, int h, int rad) {
 /* Apply M-Film colour science, 2-tier physically-modeled film halation, and organic grain */
 static void mfilm_apply_look_rgb(uint8_t *rgb, int w, int h, int stock_idx,
                                  void (*cb)(int stage, int pct)) {
-    if (stock_idx <= 0 || stock_idx >= 17) return;
-    const MFilmLook *lk = &MFILM_LOOKS[stock_idx];
+    if (stock_idx <= 0 || stock_idx >= MFILM_TOTAL_LOOKS) return;
+    const MFilmLook *lk = (stock_idx >= 17)
+                          ? (g_custom_look_used[stock_idx - 17] ? &g_custom_looks[stock_idx - 17] : &MFILM_LOOKS[0])
+                          : &MFILM_LOOKS[stock_idx];
     uint8_t lut[3][256];
     mfilm_build_luts(lk, lut);
 

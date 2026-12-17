@@ -5648,7 +5648,8 @@ void arm_main(void) {
     uint32_t exif_stamp_due = 0;
     long darkroom_worker = 0;
     int darkroom_fd = -1;
-    long fotos_worker = fotos_start_server(x.fd);
+    film_custom_looks_load();
+    long fotos_worker = fotos_start_server(x.fd, &st);
     if (fotos_worker > 0) log_msg("[m11] Leica FOTOS HTTP :80 worker started\n");
     uint32_t darkroom_anim_due = 0;
     uint32_t film_anim_due = 0;
@@ -5862,6 +5863,7 @@ void arm_main(void) {
                 snapshot.live_m_ev = st.live_m_ev;
                 st = snapshot;
                 sync_miso_memory(&st);
+                fotos_write_cam_meta(&st);
                 if (cam_state_changed(&st, &prev)) {
                     if (view_mode == VIEW_LIVEVIEW) {
                         render_liveview_bars(&st);
@@ -5910,6 +5912,10 @@ void arm_main(void) {
         }
         if (!ui_anim_busy && (int32_t)(now - gps_due) >= 0) {
             gps_due = now + 1500;
+            if (film_custom_looks_poll_reload() && view_mode == VIEW_FULL && page == PAGE_FILM) {
+                render_film_screen(&st);
+                x11_blit_full(&x);
+            }
             if (view_mode == VIEW_FULL && page == PAGE_FOTOS) {
                 if (fotos_poll_stat()) {
                     draw_fotos_status_panel(&st);
@@ -7287,7 +7293,7 @@ void arm_main(void) {
                 }
             } else if (page == PAGE_WIFI) {
                 if (hit_box(lx, ly, 36, 280, 234, 92)) {
-                    fotos_write_cam_meta();
+                    fotos_write_cam_meta(&st);
                     fotos_poll_stat();
                     page = PAGE_FOTOS;
                     enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
@@ -7351,10 +7357,11 @@ void arm_main(void) {
             } else if (page == PAGE_FILM) {
                 if (ly >= 48 && ly < 94) {
                     int ng = -1;
-                    if (lx >= 80 && lx < 240) ng = FILM_GRP_COLOUR;
-                    else if (lx >= 240 && lx < 400) ng = FILM_GRP_SLIDE;
-                    else if (lx >= 400 && lx < 560) ng = FILM_GRP_BW;
-                    else if (lx >= 560 && lx < 720) ng = FILM_GRP_CINE;
+                    if (lx >= 50 && lx < 190) ng = FILM_GRP_COLOUR;
+                    else if (lx >= 190 && lx < 330) ng = FILM_GRP_SLIDE;
+                    else if (lx >= 330 && lx < 470) ng = FILM_GRP_BW;
+                    else if (lx >= 470 && lx < 610) ng = FILM_GRP_CINE;
+                    else if (lx >= 610 && lx < 750) ng = FILM_GRP_LOOKS;
                     if (ng >= 0 && ng != g_film_browse_grp) {
                         int dir = (ng > g_film_browse_grp) ? 1 : -1;
                         g_film_browse_grp = ng;

@@ -1,0 +1,242 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000065 /* LeicaFOTOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000064 /* LeicaFOTOSApp.swift */; };
+		A10000000000000000000067 /* LeicaModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000066 /* LeicaModels.swift */; };
+		A10000000000000000000069 /* LeicaCameraClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000068 /* LeicaCameraClient.swift */; };
+		A1000000000000000000006B /* BackgroundSyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006A /* BackgroundSyncManager.swift */; };
+		A1000000000000000000006D /* LeicaColorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006C /* LeicaColorEngine.swift */; };
+		A1000000000000000000006F /* LeicaComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006E /* LeicaComponents.swift */; };
+		A10000000000000000000071 /* GalleryHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000070 /* GalleryHomeView.swift */; };
+		A10000000000000000000073 /* PhotoDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000072 /* PhotoDetailView.swift */; };
+		A10000000000000000000075 /* PhotoEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000074 /* PhotoEditorView.swift */; };
+		A10000000000000000000077 /* LooksLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000076 /* LooksLibraryView.swift */; };
+		A10000000000000000000079 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000078 /* SettingsView.swift */; };
+		A10000000000000000000011 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000010 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000064 /* LeicaFOTOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LeicaFOTOSApp.swift"; path = "LeicaFOTOS/LeicaFOTOSApp.swift"; sourceTree = "<group>"; };
+		A10000000000000000000066 /* LeicaModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LeicaModels.swift"; path = "LeicaFOTOS/Models/LeicaModels.swift"; sourceTree = "<group>"; };
+		A10000000000000000000068 /* LeicaCameraClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LeicaCameraClient.swift"; path = "LeicaFOTOS/Services/LeicaCameraClient.swift"; sourceTree = "<group>"; };
+		A1000000000000000000006A /* BackgroundSyncManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BackgroundSyncManager.swift"; path = "LeicaFOTOS/Services/BackgroundSyncManager.swift"; sourceTree = "<group>"; };
+		A1000000000000000000006C /* LeicaColorEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LeicaColorEngine.swift"; path = "LeicaFOTOS/Services/LeicaColorEngine.swift"; sourceTree = "<group>"; };
+		A1000000000000000000006E /* LeicaComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LeicaComponents.swift"; path = "LeicaFOTOS/Views/LeicaComponents.swift"; sourceTree = "<group>"; };
+		A10000000000000000000070 /* GalleryHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GalleryHomeView.swift"; path = "LeicaFOTOS/Views/GalleryHomeView.swift"; sourceTree = "<group>"; };
+		A10000000000000000000072 /* PhotoDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotoDetailView.swift"; path = "LeicaFOTOS/Views/PhotoDetailView.swift"; sourceTree = "<group>"; };
+		A10000000000000000000074 /* PhotoEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PhotoEditorView.swift"; path = "LeicaFOTOS/Views/PhotoEditorView.swift"; sourceTree = "<group>"; };
+		A10000000000000000000076 /* LooksLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LooksLibraryView.swift"; path = "LeicaFOTOS/Views/LooksLibraryView.swift"; sourceTree = "<group>"; };
+		A10000000000000000000078 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsView.swift"; path = "LeicaFOTOS/Views/SettingsView.swift"; sourceTree = "<group>"; };
+		A10000000000000000000010 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = "LeicaFOTOS/Assets.xcassets"; sourceTree = "<group>"; };
+		A10000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = "LeicaFOTOS/Info.plist"; sourceTree = "<group>"; };
+		A10000000000000000000006 /* LeicaFOTOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LeicaFOTOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A10000000000000000000009 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000003 /* LeicaFOTOS */,
+				A10000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000003 /* LeicaFOTOS */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000064 /* LeicaFOTOSApp.swift */,
+				A10000000000000000000066 /* LeicaModels.swift */,
+				A10000000000000000000068 /* LeicaCameraClient.swift */,
+				A1000000000000000000006A /* BackgroundSyncManager.swift */,
+				A1000000000000000000006C /* LeicaColorEngine.swift */,
+				A1000000000000000000006E /* LeicaComponents.swift */,
+				A10000000000000000000070 /* GalleryHomeView.swift */,
+				A10000000000000000000072 /* PhotoDetailView.swift */,
+				A10000000000000000000074 /* PhotoEditorView.swift */,
+				A10000000000000000000076 /* LooksLibraryView.swift */,
+				A10000000000000000000078 /* SettingsView.swift */,
+				A10000000000000000000010 /* Assets.xcassets */,
+				A10000000000000000000012 /* Info.plist */,
+			);
+			name = LeicaFOTOS;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000006 /* LeicaFOTOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000000000000000000005 /* LeicaFOTOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000000000000000000000B /* Build configuration list for PBXNativeTarget "LeicaFOTOS" */;
+			buildPhases = (
+				A10000000000000000000007 /* Sources */,
+				A10000000000000000000009 /* Frameworks */,
+				A10000000000000000000008 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = LeicaFOTOS;
+			productName = LeicaFOTOS;
+			productReference = A10000000000000000000006 /* LeicaFOTOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = A1000000000000000000000A /* Build configuration list for PBXProject "LeicaFOTOS" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (zh_CN, en, Base);
+			mainGroup = A10000000000000000000002;
+			productRefGroup = A10000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A10000000000000000000005 /* LeicaFOTOS */);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A10000000000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000011 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000065 /* LeicaFOTOSApp.swift in Sources */,
+				A10000000000000000000067 /* LeicaModels.swift in Sources */,
+				A10000000000000000000069 /* LeicaCameraClient.swift in Sources */,
+				A1000000000000000000006B /* BackgroundSyncManager.swift in Sources */,
+				A1000000000000000000006D /* LeicaColorEngine.swift in Sources */,
+				A1000000000000000000006F /* LeicaComponents.swift in Sources */,
+				A10000000000000000000071 /* GalleryHomeView.swift in Sources */,
+				A10000000000000000000073 /* PhotoDetailView.swift in Sources */,
+				A10000000000000000000075 /* PhotoEditorView.swift in Sources */,
+				A10000000000000000000077 /* LooksLibraryView.swift in Sources */,
+				A10000000000000000000079 /* SettingsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A1000000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A1000000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A1000000000000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LeicaFOTOS/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.bitandgrain.leicafotos;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A1000000000000000000000F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LeicaFOTOS/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.bitandgrain.leicafotos;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A1000000000000000000000A /* Build configuration list for PBXProject "LeicaFOTOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A1000000000000000000000C /* Debug */, A1000000000000000000000D /* Release */);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000000B /* Build configuration list for PBXNativeTarget "LeicaFOTOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A1000000000000000000000E /* Debug */, A1000000000000000000000F /* Release */);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A10000000000000000000001 /* Project object */;
+}

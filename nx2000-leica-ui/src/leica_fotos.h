@@ -43,9 +43,9 @@ static const char *g_fotos_dcim_root = "/mnt/mmc/DCIM";
  * 1. Camera-Side Live Telemetry & PAGE_FOTOS QR UI (800x480 Leica M11-P Style)
  * ============================================================================ */
 
-static void fotos_write_cam_meta(void) {
+static void fotos_write_cam_meta(const CamState *st) {
 #ifndef HOST_PREVIEW
-    char buf[256];
+    char buf[384], nb[16];
     buf[0] = 0;
     str_cat(buf, "LENS=", sizeof(buf));
     if (g_lens_active_idx >= 0 && g_lens_name[0]) {
@@ -61,12 +61,23 @@ static void fotos_write_cam_meta(void) {
     } else {
         str_cat(buf, "Standard", sizeof(buf));
     }
+    if (st) {
+        int bp = (st->bat_level >= 4) ? 100 : (st->bat_level <= 0 ? 10 : st->bat_level * 25);
+        str_cat(buf, "\nBAT=", sizeof(buf));
+        int_to_str(bp, nb); str_cat(buf, nb, sizeof(buf));
+        str_cat(buf, "\nFREE=", sizeof(buf));
+        int_to_str((int)st->remain_shots, nb); str_cat(buf, nb, sizeof(buf));
+        str_cat(buf, "\nMODE=", sizeof(buf));
+        str_cat(buf, (st->mode_val == 3 || st->mode_val == 9) ? "M" : (st->mode_val == 2 ? "S" : "P"), sizeof(buf));
+    }
     str_cat(buf, "\n", sizeof(buf));
     long fd = sc3(SYS_OPEN, (long)FOTOS_CAM_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) {
         write_all((int)fd, buf, (uint32_t)str_len(buf));
         sc1(SYS_CLOSE, fd);
     }
+#else
+    (void)st;
 #endif
 }
 
@@ -651,9 +662,11 @@ static int fotos_scan_all(int *out_roll_cnt) {
 static void fotos_handle_info(int cfd) {
     char lens[64] = "Uncoded M-Lens";
     char film[40] = "Standard";
+    char mode[8] = "P";
+    uint32_t bat = 80, free_shots = 711;
     int fd = fotos_open_ro(FOTOS_CAM_PATH);
     if (fd >= 0) {
-        char buf[256];
+        char buf[384];
         long n = fotos_read_fd(fd, buf, (uint32_t)(sizeof(buf) - 1));
         fotos_close_fd(fd);
         if (n > 0) {
@@ -670,32 +683,206 @@ static void fotos_handle_info(int cfd) {
                     if (vl >= (int)sizeof(val)) vl = (int)sizeof(val) - 1;
                     for (int k = 0; k < vl; k++) val[k] = buf[eq + 1 + k];
                     val[vl] = 0;
-                    if (eq - i == 4 && buf[i]=='L' && buf[i+1]=='E') str_copy(lens, val, sizeof(lens));
-                    else if (eq - i == 4 && buf[i]=='F' && buf[i+1]=='I') str_copy(film, val, sizeof(film));
+                    int kl = eq - i;
+                    if (kl == 4 && buf[i]=='L' && buf[i+1]=='E') str_copy(lens, val, sizeof(lens));
+                    else if (kl == 4 && buf[i]=='F' && buf[i+1]=='I') str_copy(film, val, sizeof(film));
+                    else if (kl == 4 && buf[i]=='M' && buf[i+1]=='O') str_copy(mode, val, sizeof(mode));
+                    else if (kl == 3 && buf[i]=='B' && buf[i+1]=='A') {
+                        uint32_t v = 0; for (int k = 0; val[k]>='0' && val[k]<='9'; k++) v = v*10u + (uint32_t)(val[k]-'0');
+                        bat = v;
+                    } else if (kl == 4 && buf[i]=='F' && buf[i+1]=='R') {
+                        uint32_t v = 0; for (int k = 0; val[k]>='0' && val[k]<='9'; k++) v = v*10u + (uint32_t)(val[k]-'0');
+                        free_shots = v;
+                    }
                 }
             }
         }
     }
-    char out[384];
+    int installed_looks = 0;
+    for (int s = 0; s < MFILM_CUSTOM_SLOTS; s++) if (g_custom_look_used[s]) installed_looks++;
+    char out[512], nb[16];
     out[0] = 0;
-    str_cat(out, "{\"camera\":\"Leica M11-P · NX2000\",\"ssid\":\"NX2000-ESP32\",\"lens\":\"", sizeof(out));
+    str_cat(out, "{\"camera\":\"LEICA M11-P\",\"body\":\"NX2000\",\"ssid\":\"NX2000-ESP32\",\"lens\":\"", sizeof(out));
     fotos_json_esc(out, sizeof(out), lens);
     str_cat(out, "\",\"film\":\"", sizeof(out));
     fotos_json_esc(out, sizeof(out), film);
-    str_cat(out, "\"}", sizeof(out));
+    str_cat(out, "\",\"mode\":\"", sizeof(out));
+    fotos_json_esc(out, sizeof(out), mode);
+    str_cat(out, "\",\"battery\":", sizeof(out));
+    fotos_u32_str(bat, nb); str_cat(out, nb, sizeof(out));
+    str_cat(out, ",\"free_shots\":", sizeof(out));
+    fotos_u32_str(free_shots, nb); str_cat(out, nb, sizeof(out));
+    str_cat(out, ",\"installed_looks\":", sizeof(out));
+    fotos_u32_str((uint32_t)installed_looks, nb); str_cat(out, nb, sizeof(out));
+    str_cat(out, "}", sizeof(out));
     fotos_send_hdr(cfd, "200 OK", "application/json; charset=utf-8", (uint32_t)str_len(out), "Cache-Control: no-cache");
     fotos_sock_send(cfd, out, (uint32_t)str_len(out));
 }
 
-static void fotos_handle_photos(int cfd) {
+static void fotos_bump_looks_ver(void) {
+    static uint32_t s_ver = 1;
+    s_ver++;
+    char b[16];
+    fotos_u32_str(s_ver, b);
+    str_cat(b, "\n", sizeof(b));
+#ifdef HOST_PREVIEW
+    int fd = open(FILM_LOOKS_VER_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) { ssize_t r = write(fd, b, (size_t)str_len(b)); (void)r; close(fd); }
+#else
+    long fd = sc3(SYS_OPEN, (long)FILM_LOOKS_VER_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) { write_all((int)fd, b, (uint32_t)str_len(b)); sc1(SYS_CLOSE, fd); }
+#endif
+}
+
+static int fotos_find_qparam(const char *qs, const char *key, char *out, int cap) {
+    out[0] = 0;
+    if (!qs || !qs[0]) return 0;
+    int kl = str_len(key);
+    const char *p = qs;
+    while (*p) {
+        int match = 1;
+        for (int i = 0; i < kl; i++) if (p[i] != key[i]) { match = 0; break; }
+        if (match && p[kl] == '=') {
+            const char *v = p + kl + 1;
+            char raw[256];
+            int rl = 0;
+            while (v[rl] && v[rl] != '&' && rl + 1 < (int)sizeof(raw)) {
+                raw[rl] = (v[rl] == '+') ? ' ' : v[rl];
+                rl++;
+            }
+            raw[rl] = 0;
+            fotos_url_decode(raw, out, cap);
+            return 1;
+        }
+        while (*p && *p != '&') p++;
+        if (*p == '&') p++;
+    }
+    return 0;
+}
+
+static void fotos_handle_looks_get(int cfd) {
+    film_custom_looks_load();
+    char out[2048], nb[16];
+    out[0] = 0;
+    str_cat(out, "{\"slots\":[", sizeof(out));
+    for (int s = 0; s < MFILM_CUSTOM_SLOTS; s++) {
+        if (s > 0) str_cat(out, ",", sizeof(out));
+        str_cat(out, "{\"slot\":", sizeof(out));
+        fotos_u32_str((uint32_t)s, nb); str_cat(out, nb, sizeof(out));
+        str_cat(out, ",\"used\":", sizeof(out));
+        str_cat(out, g_custom_look_used[s] ? "true" : "false", sizeof(out));
+        str_cat(out, ",\"code\":\"", sizeof(out));
+        fotos_json_esc(out, sizeof(out), g_custom_look_used[s] ? g_clook_code[s] : "");
+        str_cat(out, "\",\"name\":\"", sizeof(out));
+        fotos_json_esc(out, sizeof(out), g_custom_look_used[s] ? g_clook_name[s] : "");
+        str_cat(out, "\",\"desc\":\"", sizeof(out));
+        fotos_json_esc(out, sizeof(out), g_custom_look_used[s] ? g_clook_desc[s] : "");
+        str_cat(out, "\",\"mono\":", sizeof(out));
+        str_cat(out, (g_custom_look_used[s] && g_custom_looks[s].is_mono) ? "true" : "false", sizeof(out));
+        str_cat(out, "}", sizeof(out));
+    }
+    str_cat(out, "]}", sizeof(out));
+    fotos_send_hdr(cfd, "200 OK", "application/json; charset=utf-8", (uint32_t)str_len(out), "Cache-Control: no-cache");
+    fotos_sock_send(cfd, out, (uint32_t)str_len(out));
+}
+
+static void fotos_handle_looks_install(int cfd, const char *params) {
+    char s_slot[8], code[12], name[32], desc[64], acc[16], pstr[256];
+    if (!fotos_find_qparam(params, "slot", s_slot, sizeof(s_slot)) ||
+        !fotos_find_qparam(params, "code", code, sizeof(code)) ||
+        !fotos_find_qparam(params, "name", name, sizeof(name)) ||
+        !fotos_find_qparam(params, "p", pstr, sizeof(pstr))) {
+        const char *err = "{\"ok\":false,\"error\":\"missing params\"}";
+        fotos_send_hdr(cfd, "400 Bad Request", "application/json", (uint32_t)str_len(err), NULL);
+        fotos_sock_send(cfd, err, (uint32_t)str_len(err));
+        return;
+    }
+    fotos_find_qparam(params, "desc", desc, sizeof(desc));
+    fotos_find_qparam(params, "accent", acc, sizeof(acc));
+    int slot = s_slot[0] - '0';
+    if (slot < 0 || slot >= MFILM_CUSTOM_SLOTS) {
+        const char *err = "{\"ok\":false,\"error\":\"bad slot\"}";
+        fotos_send_hdr(cfd, "400 Bad Request", "application/json", (uint32_t)str_len(err), NULL);
+        fotos_sock_send(cfd, err, (uint32_t)str_len(err));
+        return;
+    }
+    film_custom_looks_load();
+    str_copy(g_clook_code[slot], code, sizeof(g_clook_code[slot]));
+    str_copy(g_clook_name[slot], name, sizeof(g_clook_name[slot]));
+    str_copy(g_clook_desc[slot], desc[0] ? desc : "Installed from Leica FOTOS", sizeof(g_clook_desc[slot]));
+    g_clook_accent[slot] = acc[0] ? film_parse_hex32(acc) : 0xFFE2001Au;
+    const char *q = pstr;
+    MFilmLook *lk = &g_custom_looks[slot];
+    memset(lk, 0, sizeof(*lk));
+    lk->ev = (int16_t)film_parse_signed(&q);
+    lk->sat = (int16_t)film_parse_signed(&q);
+    for (int k = 0; k < 3; k++) lk->cont[k] = (int16_t)film_parse_signed(&q);
+    for (int k = 0; k < 3; k++) lk->pivot[k] = (int16_t)film_parse_signed(&q);
+    for (int k = 0; k < 3; k++) lk->blk[k] = (uint8_t)film_parse_signed(&q);
+    for (int k = 0; k < 3; k++) lk->wht[k] = (uint8_t)film_parse_signed(&q);
+    for (int k = 0; k < 9; k++) lk->mat[k] = (int16_t)film_parse_signed(&q);
+    lk->is_mono = (uint8_t)(film_parse_signed(&q) ? 1 : 0);
+    for (int k = 0; k < 3; k++) lk->mono[k] = (uint8_t)film_parse_signed(&q);
+    lk->hal_str = (uint8_t)film_parse_signed(&q);
+    lk->hal_thr = (uint8_t)film_parse_signed(&q);
+    for (int k = 0; k < 3; k++) lk->hal_rgb[k] = (uint8_t)film_parse_signed(&q);
+    lk->grain_amp = (uint8_t)film_parse_signed(&q);
+    g_custom_look_used[slot] = 1;
+    film_custom_looks_sync_stock(slot);
+    film_custom_looks_save();
+    fotos_bump_looks_ver();
+
+    char resp[128], nb[8];
+    resp[0] = 0;
+    str_cat(resp, "{\"ok\":true,\"slot\":", sizeof(resp));
+    fotos_u32_str((uint32_t)slot, nb); str_cat(resp, nb, sizeof(resp));
+    str_cat(resp, ",\"code\":\"", sizeof(resp));
+    fotos_json_esc(resp, sizeof(resp), g_clook_code[slot]);
+    str_cat(resp, "\"}", sizeof(resp));
+    fotos_send_hdr(cfd, "200 OK", "application/json", (uint32_t)str_len(resp), "Cache-Control: no-cache");
+    fotos_sock_send(cfd, resp, (uint32_t)str_len(resp));
+}
+
+static void fotos_handle_looks_delete(int cfd, const char *params) {
+    char s_slot[8];
+    if (!fotos_find_qparam(params, "slot", s_slot, sizeof(s_slot))) {
+        const char *err = "{\"ok\":false}";
+        fotos_send_hdr(cfd, "400 Bad Request", "application/json", (uint32_t)str_len(err), NULL);
+        fotos_sock_send(cfd, err, (uint32_t)str_len(err));
+        return;
+    }
+    int slot = s_slot[0] - '0';
+    if (slot >= 0 && slot < MFILM_CUSTOM_SLOTS) {
+        film_custom_looks_load();
+        g_custom_look_used[slot] = 0;
+        g_clook_code[slot][0] = 0;
+        g_clook_name[slot][0] = 0;
+        film_custom_looks_save();
+        fotos_bump_looks_ver();
+    }
+    const char *ok = "{\"ok\":true}";
+    fotos_send_hdr(cfd, "200 OK", "application/json", (uint32_t)str_len(ok), "Cache-Control: no-cache");
+    fotos_sock_send(cfd, ok, (uint32_t)str_len(ok));
+}
+
+static void fotos_handle_photos(int cfd, const char *since_id) {
     int rcnt = 0;
     int cnt = fotos_scan_all(&rcnt);
     char *jb = (char *)g_f_iobuf;
     const int cap = (int)sizeof(g_f_iobuf);
+    char nb[16];
     jb[0] = 0;
-    str_cat(jb, "{\"photos\":[", cap);
+    str_cat(jb, "{\"total\":", cap);
+    fotos_u32_str((uint32_t)cnt, nb); str_cat(jb, nb, cap);
+    str_cat(jb, ",\"photos\":[", cap);
+    int emitted = 0;
     for (int i = 0; i < cnt && str_len(jb) < cap - 512; i++) {
         FotosEntry *e = &g_f_items[i];
+        char full_id[56];
+        str_copy(full_id, e->dir, sizeof(full_id));
+        str_cat(full_id, "/", sizeof(full_id));
+        str_cat(full_id, e->name, sizeof(full_id));
+        if (since_id && since_id[0] && str_equal(full_id, since_id)) break;
         const char *rfilm = "", *rdate = "", *rlens = "";
         if (e->roll > 0) {
             for (int k = 0; k < rcnt; k++) {
@@ -707,10 +894,10 @@ static void fotos_handle_photos(int cfd) {
                 }
             }
         }
-        char nb[16];
-        if (i > 0) str_cat(jb, ",", cap);
+        if (emitted > 0) str_cat(jb, ",", cap);
+        emitted++;
         str_cat(jb, "{\"id\":\"", cap);
-        fotos_json_esc(jb, cap, e->dir); str_cat(jb, "/", cap); fotos_json_esc(jb, cap, e->name);
+        fotos_json_esc(jb, cap, full_id);
         str_cat(jb, "\",\"name\":\"", cap); fotos_json_esc(jb, cap, e->name);
         str_cat(jb, "\",\"size\":", cap); fotos_u32_str(e->size, nb); str_cat(jb, nb, cap);
         str_cat(jb, ",\"roll\":", cap); fotos_u32_str((uint32_t)e->roll, nb); str_cat(jb, nb, cap);
@@ -1179,25 +1366,38 @@ static void fotos_handle_client(int cfd, const char *peer_ip) {
         str_copy(g_srv_last_ip, peer_ip, sizeof(g_srv_last_ip));
         fotos_save_stat_file();
     }
-    char req[1024];
+    char req[2048];
     long n = fotos_read_fd(cfd, req, (uint32_t)(sizeof(req) - 1));
     if (n <= 4) return;
     req[n] = 0;
 
-    if (!fotos_starts_with(req, "GET ")) {
+    int is_get = fotos_starts_with(req, "GET ");
+    int is_post = fotos_starts_with(req, "POST ");
+    if (!is_get && !is_post) {
         fotos_send_hdr(cfd, "405 Method Not Allowed", "text/plain", 3, NULL);
         fotos_sock_send(cfd, "405", 3);
         return;
     }
+    int off0 = is_post ? 5 : 4;
     char raw_uri[512];
     int ui = 0;
-    for (int i = 4; i < (int)n && req[i] != ' ' && req[i] != '\r' && req[i] != '\n' && ui + 1 < (int)sizeof(raw_uri); i++) {
+    for (int i = off0; i < (int)n && req[i] != ' ' && req[i] != '\r' && req[i] != '\n' && ui + 1 < (int)sizeof(raw_uri); i++) {
         raw_uri[ui++] = req[i];
     }
     raw_uri[ui] = 0;
 
     char *qmark = NULL;
     for (int i = 0; raw_uri[i]; i++) if (raw_uri[i] == '?') { qmark = raw_uri + i; *qmark++ = 0; break; }
+
+    /* Extract optional HTTP POST body if query string empty */
+    const char *body = NULL;
+    for (int i = 0; i + 3 < (int)n; i++) {
+        if (req[i] == '\r' && req[i+1] == '\n' && req[i+2] == '\r' && req[i+3] == '\n') {
+            body = req + i + 4;
+            break;
+        }
+    }
+    const char *params = (qmark && qmark[0]) ? qmark : body;
 
     char uri[512];
     fotos_url_decode(raw_uri, uri, sizeof(uri));
@@ -1208,7 +1408,15 @@ static void fotos_handle_client(int cfd, const char *peer_ip) {
     } else if (str_equal(uri, "/api/info")) {
         fotos_handle_info(cfd);
     } else if (str_equal(uri, "/api/photos")) {
-        fotos_handle_photos(cfd);
+        char since_id[64];
+        fotos_find_qparam(qmark, "since", since_id, sizeof(since_id));
+        fotos_handle_photos(cfd, since_id);
+    } else if (str_equal(uri, "/api/looks")) {
+        fotos_handle_looks_get(cfd);
+    } else if (str_equal(uri, "/api/looks/install")) {
+        fotos_handle_looks_install(cfd, params);
+    } else if (str_equal(uri, "/api/looks/delete")) {
+        fotos_handle_looks_delete(cfd, params);
     } else if (fotos_starts_with(uri, "/api/thumb/")) {
         fotos_handle_thumb(cfd, uri + 11);
     } else if (fotos_starts_with(uri, "/api/exif/")) {
@@ -1327,12 +1535,12 @@ static void fotos_server_loop(uint16_t port) {
 #endif
 }
 
-static long fotos_start_server(int xfd) {
+static long fotos_start_server(int xfd, const CamState *st) {
 #ifdef HOST_PREVIEW
-    (void)xfd;
+    (void)xfd; (void)st;
     return 0;
 #else
-    fotos_write_cam_meta();
+    fotos_write_cam_meta(st);
     long pid = sc0(SYS_FORK);
     if (pid == 0) {
         if (xfd >= 0) sc1(SYS_CLOSE, xfd);
