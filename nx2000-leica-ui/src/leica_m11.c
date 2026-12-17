@@ -50,7 +50,11 @@ typedef int int32_t;
 #define SYS_CLOCK_GETTIME 263
 #define SYS_UTIMES 269
 #define SYS_SOCKET 281
+#define SYS_BIND 282
 #define SYS_CONNECT 283
+#define SYS_LISTEN 284
+#define SYS_ACCEPT 285
+#define SYS_SEND 289
 #define SYS_SHMAT 305
 #define SYS_SHMDT 306
 #define SYS_SHMGET 307
@@ -1213,7 +1217,8 @@ enum {
     PAGE_PRINTS = 13,
     PAGE_FILM_SET = 14,
     PAGE_GPS = 15,
-    PAGE_ROLL_VIEW = 16
+    PAGE_ROLL_VIEW = 16,
+    PAGE_FOTOS = 17
 };
 
 enum {
@@ -1827,6 +1832,7 @@ static void draw_status_card(const CamState *st) {
 
 #include "leica_film.h"
 #include "leica_gps.h"
+#include "leica_fotos.h"
 
 static void draw_status_tile(const CamState *st, int idx) {
     int col = idx % 6;
@@ -2822,36 +2828,41 @@ static void render_wifi_screen(const CamState *st) {
     fill_round_rect(606, 82, 130, 36, 8, C_TILE_BG, st_col, 2);
     draw_text_center_v(671, 100, st_badge, 2, st_col);
 
-    /* 2. Action Strip: [ GPS LOCATION MAP ]  |  [ SLEEP ESP32 ] (y=280..372) */
-    char gps_sub[40];
+    /* 2. Action Strip: [ LEICA FOTOS ] | [ GPS MAP ] | [ SLEEP ESP32 ] (x=36..764, y=280..372, 3x234 + 2x13) */
+    fill_round_rect(36, 280, 234, 92, 10, C_TILE_BG, ready ? C_RED : C_TILE_EDGE, ready ? 2 : 1);
+    fill_circle(80, 312, 9, C_RED);
+    draw_text_center_v(80, 312, "L", 1, C_WHITE);
+    draw_text(98, 304, "LEICA FOTOS", 2, C_WHITE);
+    draw_text_center(153, 340, "Send Photos  -  QR", 1, C_GRAY);
+
+    char gps_sub[32];
     if (g_gps.fix && !g_gps.sleeping) {
         char la[16], lo[16];
         gps_fmt_coord(g_gps.lat_e5, 'N', 'S', la, sizeof(la));
         gps_fmt_coord(g_gps.lon_e5, 'E', 'W', lo, sizeof(lo));
         str_copy(gps_sub, la, sizeof(gps_sub));
-        str_cat(gps_sub, "  ", sizeof(gps_sub));
+        str_cat(gps_sub, " ", sizeof(gps_sub));
         str_cat(gps_sub, lo, sizeof(gps_sub));
     } else if (g_gps.sleeping) {
-        str_copy(gps_sub, "GPS standby (dial to wake)", sizeof(gps_sub));
+        str_copy(gps_sub, "GPS standby", sizeof(gps_sub));
     } else if (g_gps.link || g_gps.rx_cnt > 0) {
-        str_copy(gps_sub, "ATGM336H  -  ", sizeof(gps_sub));
         int_to_str(g_gps.vis_sats, nb);
-        str_cat(gps_sub, nb, sizeof(gps_sub));
+        str_copy(gps_sub, nb, sizeof(gps_sub));
         str_cat(gps_sub, " visible sats", sizeof(gps_sub));
     } else {
-        str_copy(gps_sub, "World Map & Satellite Status", sizeof(gps_sub));
+        str_copy(gps_sub, "Offline Map & Sats", sizeof(gps_sub));
     }
     int gps_live_fix = (g_gps.fix && !g_gps.sleeping);
-    fill_round_rect(36, 280, 352, 92, 10, C_TILE_BG, gps_live_fix ? C_GREEN : C_TILE_EDGE, 1);
-    draw_text_center(212, 304, "GPS LOCATION MAP", 2, C_WHITE);
-    draw_text_center(212, 338, gps_sub, 1, gps_live_fix ? C_GREEN : C_GRAY);
+    fill_round_rect(283, 280, 234, 92, 10, C_TILE_BG, gps_live_fix ? C_GREEN : C_TILE_EDGE, 1);
+    draw_text_center(400, 304, "GPS MAP", 2, C_WHITE);
+    draw_text_center(400, 340, gps_sub, 1, gps_live_fix ? C_GREEN : C_GRAY);
 
-    uint32_t sl_edge = g_gps.sleeping ? C_AMBER : C_RED;
-    fill_round_rect(412, 280, 352, 92, 10, g_gps.sleeping ? 0xFF14181Fu : C_TILE_BG, sl_edge, g_gps.sleeping ? 2 : 1);
-    draw_text_center(588, 304, g_gps.sleeping ? "ESP32 SLEEPING" : "SLEEP ESP32", 2,
+    uint32_t sl_edge = g_gps.sleeping ? C_AMBER : C_TILE_EDGE;
+    fill_round_rect(530, 280, 234, 92, 10, g_gps.sleeping ? 0xFF14181Fu : C_TILE_BG, sl_edge, g_gps.sleeping ? 2 : 1);
+    draw_text_center(647, 304, g_gps.sleeping ? "ESP32 SLEEPING" : "SLEEP ESP32", 2,
                      g_gps.sleeping ? C_AMBER : C_WHITE);
-    draw_text_center(588, 338,
-                     g_gps.sleeping ? "Turn 8421 dial 1 click to wake" : "Put ESP32 & GPS into low-power sleep",
+    draw_text_center(647, 340,
+                     g_gps.sleeping ? "Turn dial to wake" : "Low-power standby",
                      1, g_gps.sleeping ? C_WHITE : C_GRAY);
 
     /* 3. Bottom ESP32 Uptime & Sleep Telemetry Banner (x=36..764, y=388..456) */
@@ -2946,9 +2957,10 @@ static void render_page(int page, int menu_page, const CamState *st, int active_
     else if (page == PAGE_ROLL_VIEW) render_roll_view_screen(st);
     else if (page == PAGE_FILM_SET) render_film_settings_screen(st);
     else if (page == PAGE_GPS) render_gps_screen(st);
+    else if (page == PAGE_FOTOS) render_fotos_screen(st);
     else render_status_screen(st);
 
-    if (page != PAGE_WIFI && page != PAGE_GPS && g_esp_sleep_toast) {
+    if (page != PAGE_WIFI && page != PAGE_GPS && page != PAGE_FOTOS && g_esp_sleep_toast) {
         draw_esp_sleep_toast();
     }
 }
@@ -5636,6 +5648,8 @@ void arm_main(void) {
     uint32_t exif_stamp_due = 0;
     long darkroom_worker = 0;
     int darkroom_fd = -1;
+    long fotos_worker = fotos_start_server(x.fd);
+    if (fotos_worker > 0) log_msg("[m11] Leica FOTOS HTTP :80 worker started\n");
     uint32_t darkroom_anim_due = 0;
     uint32_t film_anim_due = 0;
     uint32_t post_shot_guard_until = 0, post_shot_next_raise = 0;
@@ -5896,6 +5910,12 @@ void arm_main(void) {
         }
         if (!ui_anim_busy && (int32_t)(now - gps_due) >= 0) {
             gps_due = now + 1500;
+            if (view_mode == VIEW_FULL && page == PAGE_FOTOS) {
+                if (fotos_poll_stat()) {
+                    draw_fotos_status_panel(&st);
+                    x11_blit_canvas_region(&x, x.wid, 534, 64, 242, 392, 0, 0);
+                }
+            }
             int was_sleeping = g_gps.sleeping;
             int gps_chg = gps_poll_file();
             if (view_mode == VIEW_FULL && (gps_chg || (g_esp_up_valid && (page == PAGE_GPS || page == PAGE_WIFI)))) {
@@ -7266,15 +7286,26 @@ void arm_main(void) {
                     }
                 }
             } else if (page == PAGE_WIFI) {
-                if (hit_box(lx, ly, 36, 280, 352, 92)) {
+                if (hit_box(lx, ly, 36, 280, 234, 92)) {
+                    fotos_write_cam_meta();
+                    fotos_poll_stat();
+                    page = PAGE_FOTOS;
+                    enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
+                } else if (hit_box(lx, ly, 283, 280, 234, 92)) {
                     gps_poll_file();
                     page = PAGE_GPS;
                     enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
-                } else if (hit_box(lx, ly, 412, 280, 352, 92)) {
+                } else if (hit_box(lx, ly, 530, 280, 234, 92)) {
                     gps_request_esp_sleep();
                     esp_sleep_toast_until = now + 5000;
                     render_wifi_screen(&st);
                     x11_blit_full(&x);
+                }
+            } else if (page == PAGE_FOTOS) {
+                if (hit_box(lx, ly, 548, 398, 214, 48)) {
+                    gps_poll_file();
+                    page = PAGE_WIFI;
+                    enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
                 }
             } else if (page == PAGE_GPS) {
                 /* Top-bar [ SEARCH ] button triggers ATGM336H GPS+BDS dual-mode hot-start search */
@@ -7683,6 +7714,7 @@ void arm_main(void) {
     }
 
     stop_ev_input(&parameter_worker, &pending_fields, &ev_worker_active);
+    if (fotos_worker > 0) sc2(SYS_KILL, fotos_worker, 15);
     if (state_fd >= 0) sc1(SYS_CLOSE, state_fd);
     for (int k = 1; k < nfds; k++) sc1(SYS_CLOSE, pfds[k].fd);
     sc1(SYS_CLOSE, x.fd);

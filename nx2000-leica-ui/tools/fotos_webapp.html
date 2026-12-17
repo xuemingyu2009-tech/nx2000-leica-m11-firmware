@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#08090B">
+<title>LEICA FOTOS · M11-P</title>
+<style>
+:root{
+  --bg:#08090B;--surface:#12151B;--card:#181C24;--border:#262C36;
+  --text:#F3F5F8;--muted:#8C96A4;--dim:#5B6573;
+  --red:#E30613;--red-hi:#FF1E2D;--green:#2FD17A;--amber:#F5B041;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",sans-serif;min-height:100vh;overscroll-behavior:none}
+body{padding-top:env(safe-area-inset-top);padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+.hdr{position:sticky;top:0;z-index:20;background:rgba(8,9,11,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--border);padding:12px 16px 10px}
+.hdr-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:10px}
+.dot{width:28px;height:28px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;letter-spacing:-.5px;color:#fff;box-shadow:0 0 14px rgba(227,6,19,.35)}
+.btxt h1{font-size:16px;font-weight:600;letter-spacing:1.4px}
+.btxt p{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:5px;margin-top:1px}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block}
+.hdr-acts{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.pill-btn{padding:6px 13px;border-radius:18px;border:1px solid var(--border);background:var(--surface);font-size:13px;font-weight:500;color:var(--text);white-space:nowrap;flex-shrink:0}
+.pill-btn.active{background:var(--red);border-color:var(--red);color:#fff}
+.icon-btn{width:34px;height:34px;border-radius:50%;border:1px solid var(--border);background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 12px 6px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;padding:6px 11px;border-radius:18px;background:var(--surface);border:1px solid var(--border);font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;white-space:nowrap}
+.tab.on{background:#F3F5F8;color:#08090B;border-color:#F3F5F8;font-weight:600}
+.tab .cnt{font-size:11px;opacity:.75}
+.cam-bar{margin:6px 12px 10px;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,#151A22,#101319);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+.cam-bar strong{color:var(--text);font-weight:600}
+#infCount{white-space:nowrap;flex-shrink:0}
+.cam-meta{display:flex;flex-wrap:wrap;gap:6px 12px}
+.roll-back{margin:6px 16px 10px;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
+.roll-back .rb-l{display:flex;align-items:center;gap:10px}
+.roll-back h2{font-size:14px;font-weight:600}
+.roll-back p{font-size:11px;color:var(--muted);margin-top:2px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:2px 3px}
+@media(min-width:640px){.grid{grid-template-columns:repeat(5,1fr);gap:6px;padding:6px 16px}}
+.tile{position:relative;aspect-ratio:1/1;background:#111419;overflow:hidden;border-radius:3px}
+.tile img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s,opacity .2s}
+.tile.sel img{transform:scale(.9);opacity:.78;border-radius:6px}
+.tile .badges{position:absolute;left:5px;bottom:5px;display:flex;gap:4px;pointer-events:none}
+.bdg{padding:2px 5px;border-radius:4px;font-size:9px;font-weight:700;letter-spacing:.5px;background:rgba(8,9,11,.78);color:#fff;border:1px solid rgba(255,255,255,.16)}
+.bdg.film{color:var(--amber);border-color:rgba(245,176,65,.45)}
+.bdg.raw{color:#9CC4FF;border-color:rgba(156,196,255,.4)}
+.chk{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(8,9,11,.45);display:none;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff}
+.selecting .chk{display:flex}
+.tile.sel .chk{background:var(--red);border-color:var(--red)}
+.rolls{display:grid;grid-template-columns:1fr;gap:12px;padding:6px 16px}
+@media(min-width:640px){.rolls{grid-template-columns:repeat(2,1fr)}}
+.rcard{display:flex;gap:14px;padding:12px;border-radius:14px;background:var(--surface);border:1px solid var(--border);align-items:center}
+.rthumb{width:88px;height:88px;border-radius:10px;overflow:hidden;background:#0D1015;flex:0 0 88px;border:1px solid #2A313D}
+.rthumb img{width:100%;height:100%;object-fit:cover}
+.rinfo{flex:1;min-width:0}
+.rnum{font-size:11px;letter-spacing:1.2px;color:var(--amber);font-weight:700}
+.rfilm{font-size:16px;font-weight:600;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rmeta{font-size:12px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rfr{margin-top:7px;display:inline-block;padding:2px 8px;border-radius:10px;background:var(--card);border:1px solid var(--border);font-size:11px;color:var(--text)}
+.empty{text-align:center;padding:64px 24px;color:var(--muted)}
+.empty h3{color:var(--text);font-size:16px;margin-bottom:6px}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:25;background:rgba(16,19,25,.95);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--border);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:none;align-items:center;justify-content:space-between;gap:10px}
+.dock.on{display:flex}
+.dock-l{font-size:13px;color:var(--muted)}
+.dock-l strong{color:var(--text)}
+.dock-r{display:flex;gap:8px}
+.btn-red{padding:10px 18px;border-radius:22px;background:var(--red);color:#fff;font-size:14px;font-weight:600}
+.btn-red:disabled{opacity:.4}
+.btn-sec{padding:10px 14px;border-radius:22px;background:var(--card);border:1px solid var(--border);color:var(--text);font-size:13px;font-weight:500}
+/* Lightbox */
+.lb{position:fixed;inset:0;z-index:40;background:#040507;display:none;flex-direction:column}
+.lb.on{display:flex}
+.lb-top{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(to bottom,rgba(4,5,7,.92),rgba(4,5,7,0));z-index:2}
+.lb-title{text-align:center;min-width:0}
+.lb-title b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-title span{font-size:11px;color:var(--muted)}
+.lb-stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:pan-y}
+.lb-stage img{max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:68px;border-radius:10px;background:rgba(12,15,20,.55);border:1px solid rgba(255,255,255,.12);color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center}
+.lb-prev{left:10px}.lb-next{right:10px}
+.lb-exif{background:rgba(16,19,25,.96);border-top:1px solid var(--border);padding:12px 16px;display:none}
+.lb-exif.on{display:block}
+.ex-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+.ex-box{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:7px 8px;text-align:center}
+.ex-box small{display:block;font-size:10px;color:var(--muted)}
+.ex-box b{display:block;font-size:13px;margin-top:2px}
+.ex-rows{font-size:12px;color:var(--muted);display:grid;gap:4px}
+.ex-rows div{display:flex;justify-content:space-between;gap:12px}
+.ex-rows span{color:var(--text);text-align:right}
+.lb-bot{padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:rgba(8,9,11,.95);border-top:1px solid var(--border)}
+.lb-acts{display:flex;gap:8px;align-items:center}
+.lb-acts .btn-red{flex:1;text-align:center}
+.lb-tip{font-size:11px;color:var(--dim);text-align:center;margin-top:7px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:60;background:rgba(24,28,36,.96);border:1px solid var(--border);color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="hdr-row">
+    <div class="brand">
+      <div class="dot">L</div>
+      <div class="btxt">
+        <h1>LEICA FOTOS</h1>
+        <p><span class="live-dot"></span><span id="camSub">M11-P · NX2000 已连接</span></p>
+      </div>
+    </div>
+    <div class="hdr-acts">
+      <button class="pill-btn" id="selBtn" onclick="toggleSelect()">多选</button>
+      <button class="icon-btn" onclick="loadAll(true)" title="刷新">&#8635;</button>
+    </div>
+  </div>
+</header>
+
+<div class="tabs" id="tabs">
+  <button class="tab on" data-t="all" onclick="setTab('all')">全部照片 <span class="cnt" id="cAll">0</span></button>
+  <button class="tab" data-t="rolls" onclick="setTab('rolls')">胶卷相册 <span class="cnt" id="cRolls">0</span></button>
+  <button class="tab" data-t="cam" onclick="setTab('cam')">原片直出 <span class="cnt" id="cCam">0</span></button>
+  <button class="tab" data-t="raw" onclick="setTab('raw')">RAW <span class="cnt" id="cRaw">0</span></button>
+</div>
+
+<div class="cam-bar" id="camBar">
+  <div class="cam-meta">
+    <span>镜头 <strong id="infLens">--</strong></span>
+    <span>当前胶卷 <strong id="infFilm">Standard</strong></span>
+  </div>
+  <span id="infCount">扫描中...</span>
+</div>
+
+<div id="rollBanner" style="display:none"></div>
+<main id="content"></main>
+
+<div class="dock" id="dock">
+  <div class="dock-l">已选 <strong id="selCnt">0</strong> 张</div>
+  <div class="dock-r">
+    <button class="btn-sec" onclick="selectVisible()">全选本页</button>
+    <button class="btn-red" id="zipBtn" onclick="downloadSelected()">打包下载 ZIP</button>
+  </div>
+</div>
+
+<div class="lb" id="lb">
+  <div class="lb-top">
+    <button class="pill-btn" onclick="closeLb()">返回</button>
+    <div class="lb-title"><b id="lbName"></b><span id="lbSub"></span></div>
+    <button class="pill-btn" id="infoBtn" onclick="toggleExif()">参数</button>
+  </div>
+  <div class="lb-stage" id="lbStage">
+    <button class="lb-nav lb-prev" onclick="stepLb(-1)">&#8249;</button>
+    <img id="lbImg" alt="">
+    <button class="lb-nav lb-next" onclick="stepLb(1)">&#8250;</button>
+  </div>
+  <div class="lb-exif" id="lbExif">
+    <div class="ex-grid">
+      <div class="ex-box"><small>快门</small><b id="exSs">--</b></div>
+      <div class="ex-box"><small>光圈</small><b id="exAp">--</b></div>
+      <div class="ex-box"><small>ISO</small><b id="exIso">--</b></div>
+      <div class="ex-box"><small>焦距</small><b id="exFl">--</b></div>
+    </div>
+    <div class="ex-rows" id="exRows"></div>
+  </div>
+  <div class="lb-bot">
+    <div class="lb-acts">
+      <button class="btn-red" id="dlJpgBtn" onclick="saveCurrent(false)">保存原图 JPG</button>
+      <button class="btn-sec" id="dlRawBtn" style="display:none" onclick="saveCurrent(true)">下载 RAW</button>
+      <button class="btn-sec" id="shareBtn" style="display:none" onclick="shareCurrent()">分享</button>
+    </div>
+    <div class="lb-tip">iPhone 可直接长按上方高清原图选择「存储到照片」，或点按钮下载无损原文件</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let S = { photos:[], rolls:[], tab:'all', openRoll:null, selecting:false, sel:new Set(), viewList:[], lbIdx:-1, exifOpen:false };
+
+function fmtSize(b){
+  if(!b) return '';
+  if(b>=1048576) return (b/1048576).toFixed(1)+' MB';
+  return Math.round(b/1024)+' KB';
+}
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('on');
+  clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('on'),2400);
+}
+async function loadAll(showMsg){
+  try{
+    const [r1,r2] = await Promise.all([fetch('/api/info'), fetch('/api/photos')]);
+    const info = await r1.json();
+    const data = await r2.json();
+    S.photos = data.photos || [];
+    S.rolls = data.rolls || [];
+    document.getElementById('infLens').textContent = info.lens || 'Uncoded M-Lens';
+    document.getElementById('infFilm').textContent = info.film || 'Standard';
+    document.getElementById('infCount').textContent = S.photos.length + ' 张照片';
+    document.getElementById('camSub').textContent = (info.camera||'M11-P · NX2000') + ' · ' + (info.ssid||'NX2000-ESP32');
+    document.getElementById('cAll').textContent = S.photos.length;
+    document.getElementById('cRolls').textContent = S.rolls.length;
+    document.getElementById('cCam').textContent = S.photos.filter(p=>!p.roll).length;
+    document.getElementById('cRaw').textContent = S.photos.filter(p=>p.raw).length;
+    render();
+    if(showMsg) toast('已同步相机最新照片 ('+S.photos.length+' 张)');
+  }catch(e){
+    document.getElementById('content').innerHTML='<div class="empty"><h3>无法连接相机</h3><p>请确认手机已连接 Wi-Fi：NX2000-ESP32</p></div>';
+  }
+}
+function setTab(t){
+  S.tab=t; S.openRoll=null;
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
+  render();
+}
+function openRoll(rnum){
+  S.openRoll=rnum; render();
+}
+function closeRoll(){
+  S.openRoll=null; render();
+}
+function getFiltered(){
+  if(S.openRoll!==null) return S.photos.filter(p=>p.roll===S.openRoll);
+  if(S.tab==='cam') return S.photos.filter(p=>!p.roll);
+  if(S.tab==='raw') return S.photos.filter(p=>!!p.raw);
+  return S.photos;
+}
+function render(){
+  const ct=document.getElementById('content');
+  const rb=document.getElementById('rollBanner');
+  ct.className = S.selecting ? 'selecting' : '';
+  if(S.tab==='rolls' && S.openRoll===null){
+    rb.style.display='none';
+    if(!S.rolls.length){
+      ct.innerHTML='<div class="empty"><h3>暂无已冲洗胶卷</h3><p>在相机 Film Lab 冲洗胶卷后会按卷自动出现在这里</p></div>';
+      return;
+    }
+    ct.innerHTML='<div class="rolls">'+S.rolls.map(r=>`
+      <div class="rcard" onclick="openRoll(${r.roll})">
+        <div class="rthumb"><img loading="lazy" src="/api/thumb/${encodeURI(r.cover)}" alt=""></div>
+        <div class="rinfo">
+          <div class="rnum">ROLL #${String(r.roll).padStart(3,'0')}</div>
+          <div class="rfilm">${r.film||'M-Film Roll'}</div>
+          <div class="rmeta">${r.date||''}${r.lens?' · '+r.lens:''}</div>
+          <span class="rfr">${r.count} 张底片</span>
+        </div>
+      </div>`).join('')+'</div>';
+    return;
+  }
+  if(S.openRoll!==null){
+    const r = S.rolls.find(x=>x.roll===S.openRoll) || {};
+    rb.style.display='block';
+    rb.innerHTML=`<div class="roll-back"><div class="rb-l">
+      <button class="pill-btn" onclick="closeRoll()">&lsaquo; 胶卷架</button>
+      <div><h2>ROLL #${String(S.openRoll).padStart(3,'0')} · ${r.film||''}</h2><p>${r.date||''}${r.lens?' · '+r.lens:''}</p></div>
+    </div><span style="font-size:12px;color:var(--muted)">${r.count||0} 张</span></div>`;
+  } else {
+    rb.style.display='none';
+  }
+  const list = getFiltered();
+  S.viewList = list;
+  if(!list.length){
+    ct.innerHTML='<div class="empty"><h3>暂无照片</h3><p>拍摄新照片后点右上角刷新即可实时同步</p></div>';
+    return;
+  }
+  ct.innerHTML='<div class="grid">'+list.map((p,idx)=>{
+    const isSel = S.sel.has(p.id);
+    const b1 = p.roll ? `<span class="bdg film">R${String(p.roll).padStart(2,'0')}</span>` : '';
+    const b2 = p.raw ? `<span class="bdg raw">RAW</span>` : '';
+    return `<div class="tile${isSel?' sel':''}" onclick="onTile(${idx})">
+      <img loading="lazy" src="/api/thumb/${encodeURI(p.id)}" alt="${p.name}">
+      <div class="badges">${b1}${b2}</div>
+      <div class="chk">${isSel?'&#10003;':''}</div>
+    </div>`;
+  }).join('')+'</div>';
+  updateDock();
+}
+function toggleSelect(){
+  S.selecting = !S.selecting;
+  if(!S.selecting) S.sel.clear();
+  document.getElementById('selBtn').classList.toggle('active', S.selecting);
+  document.getElementById('selBtn').textContent = S.selecting ? '完成' : '多选';
+  render();
+}
+function updateDock(){
+  const d=document.getElementById('dock');
+  d.classList.toggle('on', S.selecting);
+  document.getElementById('selCnt').textContent = S.sel.size;
+  document.getElementById('zipBtn').disabled = S.sel.size === 0;
+}
+function selectVisible(){
+  const list = S.viewList;
+  const allSel = list.length && list.every(p=>S.sel.has(p.id));
+  list.forEach(p=> allSel ? S.sel.delete(p.id) : S.sel.add(p.id));
+  render();
+}
+function onTile(idx){
+  const p = S.viewList[idx];
+  if(!p) return;
+  if(S.selecting){
+    S.sel.has(p.id) ? S.sel.delete(p.id) : S.sel.add(p.id);
+    render();
+  } else {
+    openLb(idx);
+  }
+}
+function openLb(idx){
+  S.lbIdx = idx;
+  document.getElementById('lb').classList.add('on');
+  document.body.style.overflow='hidden';
+  showLbPhoto();
+}
+function closeLb(){
+  document.getElementById('lb').classList.remove('on');
+  document.body.style.overflow='';
+}
+function stepLb(d){
+  if(!S.viewList.length) return;
+  S.lbIdx = (S.lbIdx + d + S.viewList.length) % S.viewList.length;
+  showLbPhoto();
+}
+async function showLbPhoto(){
+  const p = S.viewList[S.lbIdx];
+  if(!p) return;
+  document.getElementById('lbName').textContent = p.name;
+  document.getElementById('lbSub').textContent = (S.lbIdx+1)+' / '+S.viewList.length + ' · ' + fmtSize(p.size) + (p.film?' · '+p.film:'');
+  const img = document.getElementById('lbImg');
+  img.src = '/api/file/' + encodeURI(p.id);
+  document.getElementById('dlRawBtn').style.display = p.raw ? '' : 'none';
+  document.getElementById('shareBtn').style.display = (navigator.share && navigator.canShare) ? '' : 'none';
+  loadExif(p);
+}
+async function loadExif(p){
+  document.getElementById('exSs').textContent='--';
+  document.getElementById('exAp').textContent='--';
+  document.getElementById('exIso').textContent='--';
+  document.getElementById('exFl').textContent='--';
+  const rows = [];
+  if(p.film) rows.push(['胶片模拟', p.film + ' (Roll #' + String(p.roll).padStart(3,'0') + ')']);
+  try{
+    const r = await fetch('/api/exif/' + encodeURI(p.id));
+    const ex = await r.json();
+    if(ex.shutter) document.getElementById('exSs').textContent = ex.shutter;
+    if(ex.aperture) document.getElementById('exAp').textContent = ex.aperture;
+    if(ex.iso) document.getElementById('exIso').textContent = ex.iso;
+    if(ex.focal) document.getElementById('exFl').textContent = ex.focal;
+    if(ex.lens || p.lens) rows.push(['镜头', ex.lens || p.lens]);
+    if(ex.date || p.date) rows.push(['拍摄时间', ex.date || p.date]);
+    if(ex.gps) rows.push(['GPS 坐标', ex.gps]);
+    rows.push(['文件大小', fmtSize(p.size) + (p.raw?' (+SRW RAW)':'')]);
+  }catch(e){}
+  document.getElementById('exRows').innerHTML = rows.map(x=>`<div>${x[0]}<span>${x[1]}</span></div>`).join('');
+}
+function toggleExif(){
+  S.exifOpen = !S.exifOpen;
+  document.getElementById('lbExif').classList.toggle('on', S.exifOpen);
+  document.getElementById('infoBtn').classList.toggle('active', S.exifOpen);
+}
+function saveCurrent(isRaw){
+  const p = S.viewList[S.lbIdx];
+  if(!p) return;
+  const path = isRaw ? p.raw : p.id;
+  if(!path) return;
+  toast(isRaw ? '正在下载 RAW 原文件...' : '正在下载无损原图...');
+  const a = document.createElement('a');
+  a.href = '/api/file/' + encodeURI(path) + '?dl=1';
+  a.download = path.split('/').pop();
+  document.body.appendChild(a); a.click(); a.remove();
+}
+async function shareCurrent(){
+  const p = S.viewList[S.lbIdx];
+  if(!p || !navigator.share) return;
+  try{
+    toast('正在准备原图...');
+    const resp = await fetch('/api/file/' + encodeURI(p.id));
+    const blob = await resp.blob();
+    const file = new File([blob], p.name, {type:'image/jpeg'});
+    if(navigator.canShare({files:[file]})){
+      await navigator.share({files:[file], title:p.name});
+    } else {
+      saveCurrent(false);
+    }
+  }catch(e){}
+}
+function downloadSelected(){
+  if(!S.sel.size) return;
+  const arr = Array.from(S.sel);
+  if(arr.length === 1){
+    const a = document.createElement('a');
+    a.href = '/api/file/' + encodeURI(arr[0]) + '?dl=1';
+    a.download = arr[0].split('/').pop();
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('开始下载原图...');
+    return;
+  }
+  toast('正在打包 ' + arr.length + ' 张无损原图...');
+  const a = document.createElement('a');
+  a.href = '/api/zip?f=' + encodeURIComponent(arr.join(','));
+  a.download = 'Leica_M11_Photos.zip';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+// Touch swipe in lightbox
+let tx0=0;
+const stg=document.getElementById('lbStage');
+stg.addEventListener('touchstart',e=>{ if(e.touches.length===1) tx0=e.touches[0].clientX; },{passive:true});
+stg.addEventListener('touchend',e=>{
+  if(!tx0) return;
+  const dx = e.changedTouches[0].clientX - tx0; tx0=0;
+  if(Math.abs(dx)>48) stepLb(dx<0?1:-1);
+},{passive:true});
+
+loadAll(false);
+</script>
+</body>
+</html>

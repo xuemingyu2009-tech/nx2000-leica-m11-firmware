@@ -80,9 +80,8 @@ EOF
     fi
     printf '%s\n' '192.168.0.1:23 stream tcp nowait root telnet telnetd -i -l /bin/bash' \
         > /tmp/nx2000-multinx.inetd
-    echo "[wifi] starting MultiNX services"
+    echo "[wifi] starting MultiNX Telnet (:23); Leica FOTOS HTTP (:80) served by leica_m11"
     inetd /tmp/nx2000-multinx.inetd
-    httpd -p 192.168.0.1:80 -h /mnt/mmc
 ) </dev/null >> "$wifi_log" 2>&1 &
 
 # Mount clean LiveView .edj + clean nx_style.edj (transparent button_circle for invisible [MF+] hitbox)

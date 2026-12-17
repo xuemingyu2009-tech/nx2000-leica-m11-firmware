@@ -145,6 +145,13 @@ void sim_init(void) {
     str_copy(g_gps.utc_time, "11:30:51", sizeof(g_gps.utc_time));
     str_copy(g_gps.utc_date, "2026-12-05", sizeof(g_gps.utc_date));
 
+    /* Default Leica FOTOS live transfer telemetry for simulator preview */
+    memset(&g_fotos_stat, 0, sizeof(g_fotos_stat));
+    g_fotos_stat.srv_alive = 1;
+    g_fotos_stat.tx_count = 3;
+    str_copy(g_fotos_stat.client_ip, "192.168.0.31", sizeof(g_fotos_stat.client_ip));
+    str_copy(g_fotos_stat.last_file, "R018_004.JPG", sizeof(g_fotos_stat.last_file));
+
     /* Seed 4 realistic developed film rolls for Roll Shelf & Standalone Viewer verification */
     g_roll_arch_cnt = 4;
     g_roll_arch_page = 0;
@@ -805,12 +812,20 @@ void sim_touch(int etype, int lx, int ly) {
             sim_set_event(msg);
         }
     } else if (g_sim.page == PAGE_WIFI) {
-        if (hit_box(lx, ly, 36, 280, 352, 92)) {
+        if (hit_box(lx, ly, 36, 280, 234, 92)) {
+            g_sim.page = PAGE_FOTOS;
+            sim_set_event("Wi-Fi -> Leica FOTOS Photo Transfer QR");
+        } else if (hit_box(lx, ly, 283, 280, 234, 92)) {
             g_sim.page = PAGE_GPS;
             sim_set_event("Wi-Fi -> GPS Location World Map");
-        } else if (hit_box(lx, ly, 412, 280, 352, 92)) {
+        } else if (hit_box(lx, ly, 530, 280, 234, 92)) {
             gps_request_esp_sleep();
             sim_set_event("ESP32 SLEEPING -> Turn 8421 dial to wake");
+        }
+    } else if (g_sim.page == PAGE_FOTOS) {
+        if (hit_box(lx, ly, 548, 398, 214, 48)) {
+            g_sim.page = PAGE_WIFI;
+            sim_set_event("Leica FOTOS -> Wi-Fi & GPS Hub");
         }
     } else if (g_sim.page == PAGE_GPS) {
         if (hit_box(lx, ly, 402, 0, 128, 52) && !g_gps.sleeping) {
@@ -1173,6 +1188,7 @@ int sim_get_state_json(char *buf, int maxlen) {
     else if (g_sim.page == PAGE_ROLL_VIEW) pname = "ROLL_VIEW";
     else if (g_sim.page == PAGE_FILM_SET) pname = "FILM_SET";
     else if (g_sim.page == PAGE_GPS) pname = "GPS";
+    else if (g_sim.page == PAGE_FOTOS) pname = "FOTOS";
 
     return snprintf(buf, (size_t)maxlen,
         "{\"power\":%d,\"view\":\"%s\",\"page\":\"%s\",\"native_mode\":\"%s\","

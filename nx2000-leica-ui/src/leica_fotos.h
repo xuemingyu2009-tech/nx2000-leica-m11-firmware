@@ -1,0 +1,1347 @@
+/*
+ * Leica FOTOS Wireless Photo Transfer Server & Camera QR UI for Samsung NX2000
+ *
+ * - Camera-side PAGE_FOTOS: Apple-verified Wi-Fi Join QR + Gallery URL QR + Live Transfer Telemetry
+ * - Pure-C Freestanding HTTP/1.1 Server on Port 80 (0.0.0.0:80, zero libc, zero FPU, zero 64-bit div)
+ *   - GET /                       : Authentic Leica FOTOS Mobile Web App (single-file SPA)
+ *   - GET /api/info               : Live camera model, active M-lens, active film stock, counts
+ *   - GET /api/photos             : Fast DCIM + 100MFILM scan with RAW (.SRW) pairing & Roll grouping
+ *   - GET /api/thumb/<dir>/<file> : Ultra-fast APP1 EXIF embedded thumbnail extractor (~8KB vs 6MB)
+ *   - GET /api/exif/<dir>/<file>  : Pure-C EXIF parser (shutter, aperture, ISO, lens, date, GPS)
+ *   - GET /api/file/<dir>/<file>  : Lossless full-res JPG / SRW streaming (?dl=1 attachment)
+ *   - GET /api/zip?f=...          : Streaming STORE-method ZIP archive with IEEE CRC32 for multi-select
+ *   - GET /DCIM/<dir>/<file>      : Backward-compatible direct file access
+ */
+
+#ifndef LEICA_FOTOS_H
+#define LEICA_FOTOS_H
+
+#include "leica_fotos_assets.h"
+
+#define FOTOS_STAT_PATH "/tmp/m11_fotos_stat"
+#define FOTOS_CAM_PATH  "/tmp/m11_fotos_cam"
+#define FOTOS_MAX_ITEMS 384
+#define FOTOS_MAX_ROLLS 48
+#define FOTOS_MAX_ZIP   32
+
+typedef struct {
+    int      srv_alive;
+    uint32_t tx_count;
+    char     client_ip[24];
+    char     last_file[40];
+} FotosStat;
+
+static FotosStat g_fotos_stat;
+
+#ifdef HOST_PREVIEW
+static const char *g_fotos_dcim_root = "/tmp/m11_fotos_demo/DCIM";
+#else
+static const char *g_fotos_dcim_root = "/mnt/mmc/DCIM";
+#endif
+
+/* ============================================================================
+ * 1. Camera-Side Live Telemetry & PAGE_FOTOS QR UI (800x480 Leica M11-P Style)
+ * ============================================================================ */
+
+static void fotos_write_cam_meta(void) {
+#ifndef HOST_PREVIEW
+    char buf[256];
+    buf[0] = 0;
+    str_cat(buf, "LENS=", sizeof(buf));
+    if (g_lens_active_idx >= 0 && g_lens_name[0]) {
+        str_cat(buf, g_lens_name, sizeof(buf));
+        if (g_lens_focal[0]) { str_cat(buf, " ", sizeof(buf)); str_cat(buf, g_lens_focal, sizeof(buf)); str_cat(buf, "mm", sizeof(buf)); }
+        if (g_lens_ap[0])    { str_cat(buf, " f/", sizeof(buf)); str_cat(buf, g_lens_ap, sizeof(buf)); }
+    } else {
+        str_cat(buf, "Uncoded M-Lens", sizeof(buf));
+    }
+    str_cat(buf, "\nFILM=", sizeof(buf));
+    if (g_film_active_idx > 0 && g_film_active_idx < FILM_STOCK_COUNT) {
+        str_cat(buf, FILM_STOCKS[g_film_active_idx].name, sizeof(buf));
+    } else {
+        str_cat(buf, "Standard", sizeof(buf));
+    }
+    str_cat(buf, "\n", sizeof(buf));
+    long fd = sc3(SYS_OPEN, (long)FOTOS_CAM_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) {
+        write_all((int)fd, buf, (uint32_t)str_len(buf));
+        sc1(SYS_CLOSE, fd);
+    }
+#endif
+}
+
+static int fotos_poll_stat(void) {
+#ifdef HOST_PREVIEW
+    return 0;
+#else
+    long fd = sc3(SYS_OPEN, (long)FOTOS_STAT_PATH, O_RDONLY, 0);
+    if (fd < 0) return 0;
+    char buf[256];
+    long n = sc3(SYS_READ, fd, (long)buf, (long)(sizeof(buf) - 1));
+    sc1(SYS_CLOSE, fd);
+    if (n <= 0) return 0;
+    buf[n] = 0;
+
+    FotosStat ns;
+    memset(&ns, 0, sizeof(ns));
+    ns.srv_alive = g_fotos_stat.srv_alive;
+    for (int i = 0; i < (int)n; i++) {
+        if (i == 0 || buf[i - 1] == '\n') {
+            int eq = i;
+            while (eq < (int)n && buf[eq] != '=' && buf[eq] != '\n') eq++;
+            if (eq >= (int)n || buf[eq] != '=') continue;
+            int end = eq + 1;
+            while (end < (int)n && buf[end] != '\n' && buf[end] != '\r') end++;
+            char val[48];
+            int vl = end - (eq + 1);
+            if (vl >= (int)sizeof(val)) vl = (int)sizeof(val) - 1;
+            for (int k = 0; k < vl; k++) val[k] = buf[eq + 1 + k];
+            val[vl] = 0;
+            int kl = eq - i;
+            if (kl == 5 && buf[i]=='A' && buf[i+1]=='L' && buf[i+2]=='I') ns.srv_alive = (val[0] == '1');
+            else if (kl == 2 && buf[i]=='T' && buf[i+1]=='X') {
+                uint32_t v = 0;
+                for (int k = 0; val[k] >= '0' && val[k] <= '9'; k++) v = v * 10u + (uint32_t)(val[k] - '0');
+                ns.tx_count = v;
+            }
+            else if (kl == 2 && buf[i]=='I' && buf[i+1]=='P') str_copy(ns.client_ip, val, sizeof(ns.client_ip));
+            else if (kl == 4 && buf[i]=='L' && buf[i+1]=='A' && buf[i+2]=='S' && buf[i+3]=='T') str_copy(ns.last_file, val, sizeof(ns.last_file));
+        }
+    }
+    int chg = (ns.srv_alive != g_fotos_stat.srv_alive ||
+               ns.tx_count != g_fotos_stat.tx_count ||
+               !str_equal(ns.client_ip, g_fotos_stat.client_ip) ||
+               !str_equal(ns.last_file, g_fotos_stat.last_file));
+    g_fotos_stat = ns;
+    return chg;
+#endif
+}
+
+static void draw_fotos_qr_matrix(int cx, int cy, int n, int bpr, const uint8_t *bits, int mod_px, int box_sz) {
+    int bx = cx - (box_sz >> 1);
+    int by = cy - (box_sz >> 1);
+    fill_round_rect(bx, by, box_sz, box_sz, 10, C_WHITE, 0xFFD0D6DEu, 1);
+    int qr_px = n * mod_px;
+    int ox = cx - (qr_px >> 1);
+    int oy = cy - (qr_px >> 1);
+    for (int r = 0; r < n; r++) {
+        const uint8_t *row = bits + r * bpr;
+        int py = oy + r * mod_px;
+        for (int c = 0; c < n; c++) {
+            if (row[c >> 3] & (1u << (c & 7))) {
+                fill_rect(ox + c * mod_px, py, mod_px, mod_px, C_BLACK);
+            }
+        }
+    }
+}
+
+/* Partial-update helper for the right-hand live transfer status card on PAGE_FOTOS */
+static void draw_fotos_status_panel(const CamState *st) {
+    const int PX = 534, PY = 64, PW_C = 242, PH_C = 392;
+    fill_round_rect(PX, PY, PW_C, PH_C, 12, 0xFF0C0F14u, 0xFF232A33u, 1);
+
+    /* Authentic Leica Red Dot + FOTOS title */
+    fill_circle(PX + 32, PY + 34, 14, C_RED);
+    draw_text_center_v(PX + 32, PY + 34, "L", 2, C_WHITE);
+    draw_text(PX + 58, PY + 20, "LEICA FOTOS", 2, C_WHITE);
+    draw_text(PX + 58, PY + 42, "WIRELESS TRANSFER", 1, C_DIM);
+
+    fill_rect(PX + 18, PY + 68, PW_C - 36, 1, 0xFF1F262Fu);
+
+    int ready = (st->wifi_on > 0);
+    int alive = g_fotos_stat.srv_alive;
+    uint32_t dot_col = (ready && alive) ? C_GREEN : (st->wifi_on < 0 ? C_RED : C_AMBER);
+    const char *st_txt = (ready && alive) ? "SERVER LIVE  :80" :
+                         (ready ? "STARTING HTTP..." : "STARTING WI-FI...");
+    fill_circle(PX + 24, PY + 90, 4, dot_col);
+    draw_text(PX + 36, PY + 84, st_txt, 1, dot_col);
+
+    /* Live device & transfer rows */
+    draw_text(PX + 18, PY + 114, "CONNECTED PHONE", 1, C_DIM);
+    draw_text(PX + 18, PY + 132, g_fotos_stat.client_ip[0] ? g_fotos_stat.client_ip : "Waiting for scan...", 2,
+              g_fotos_stat.client_ip[0] ? C_WHITE : C_GRAY);
+
+    draw_text(PX + 18, PY + 168, "TRANSFERRED", 1, C_DIM);
+    char txb[32], nb[12];
+    int_to_str((int)g_fotos_stat.tx_count, nb);
+    str_copy(txb, nb, sizeof(txb));
+    str_cat(txb, g_fotos_stat.tx_count == 1u ? " photo" : " photos", sizeof(txb));
+    draw_text(PX + 18, PY + 186, txb, 2, g_fotos_stat.tx_count > 0u ? C_GREEN : C_WHITE);
+
+    if (g_fotos_stat.last_file[0]) {
+        draw_text(PX + 18, PY + 216, g_fotos_stat.last_file, 1, C_GRAY);
+    }
+
+    fill_rect(PX + 18, PY + 244, PW_C - 36, 1, 0xFF1F262Fu);
+
+    draw_text(PX + 18, PY + 260, "FEATURES", 1, C_DIM);
+    draw_text(PX + 18, PY + 279, "- Full-Res JPG & SRW RAW", 1, C_GRAY);
+    draw_text(PX + 18, PY + 297, "- Developed Film Rolls", 1, C_GRAY);
+    draw_text(PX + 18, PY + 315, "- Batch ZIP  /  No App", 1, C_GRAY);
+
+    /* Bottom return tile to Wi-Fi / GPS Hub */
+    fill_round_rect(PX + 18, PY + 338, PW_C - 36, 40, 8, C_TILE_BG, C_TILE_EDGE, 1);
+    draw_text_center_v(PX + (PW_C >> 1), PY + 358, "WI-FI & GPS HUB", 1, C_WHITE);
+}
+
+static void render_fotos_screen(const CamState *st) {
+    fill_rect(0, 0, LW, LH, C_BLACK);
+    draw_top_header(st, "LEICA FOTOS", 1);
+
+    int ready = (st->wifi_on > 0);
+    uint32_t bc = ready ? C_GREEN : (st->wifi_on < 0 ? C_RED : C_AMBER);
+    draw_text_right(638, 19, ready ? "HOTSPOT READY" : "STARTING...", 1, bc);
+
+    /* Card 1 (Left, x=24..266): Step 1 — Join Camera Wi-Fi QR (29x29 @ 6px = 174px inside 216px box) */
+    fill_round_rect(24, 64, 242, 392, 12, 0xFF0C0F14u, 0xFF232A33u, 1);
+    fill_circle(48, 92, 11, C_RED);
+    draw_text_center_v(48, 92, "1", 1, C_WHITE);
+    draw_text(68, 84, "JOIN WI-FI", 2, C_WHITE);
+    draw_fotos_qr_matrix(145, 226, FOTOS_QR_WIFI_N, FOTOS_QR_WIFI_BPR, FOTOS_QR_WIFI_BITS, 6, 214);
+    draw_text_center(145, 354, "NX2000-ESP32", 2, C_WHITE);
+    draw_text_center(145, 384, "PASS: NxEsp32-783264", 1, C_GRAY);
+    draw_text_center(145, 412, "Scan with Phone Camera", 1, C_DIM);
+
+    /* Card 2 (Center, x=279..521): Step 2 — Open Leica FOTOS Gallery QR (25x25 @ 6px = 150px inside 214px box) */
+    fill_round_rect(279, 64, 242, 392, 12, 0xFF0C0F14u, 0xFF232A33u, 1);
+    fill_circle(303, 92, 11, C_WHITE);
+    draw_text_center_v(303, 92, "2", 1, C_BLACK);
+    draw_text(323, 84, "OPEN FOTOS", 2, C_WHITE);
+    draw_fotos_qr_matrix(400, 226, FOTOS_QR_URL_N, FOTOS_QR_URL_BPR, FOTOS_QR_URL_BITS, 6, 214);
+    draw_text_center(400, 354, "http://192.168.0.1", 2, C_WHITE);
+    draw_text_center(400, 384, "Safari / Chrome Gallery", 1, C_GRAY);
+    draw_text_center(400, 412, "iOS & Android Supported", 1, C_DIM);
+
+    /* Card 3 (Right, x=534..776): Live Server & Transfer Status */
+    draw_fotos_status_panel(st);
+}
+
+/* ============================================================================
+ * 2. Pure-C Freestanding Leica FOTOS HTTP/1.1 Server (Port 80)
+ * ============================================================================ */
+
+#ifdef HOST_PREVIEW
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <dirent.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <sys/stat.h>
+#endif
+
+static int fotos_sock_send(int fd, const void *buf, uint32_t len) {
+    const uint8_t *p = (const uint8_t *)buf;
+    uint32_t sent = 0;
+    while (sent < len) {
+#ifdef HOST_PREVIEW
+        ssize_t n = send(fd, p + sent, (size_t)(len - sent), 0);
+#else
+        /* SYS_SEND (289) with MSG_NOSIGNAL (0x4000) -> client disconnect NEVER raises SIGPIPE! */
+        long n = sc4(SYS_SEND, fd, (long)(p + sent), (long)(len - sent), 0x4000);
+#endif
+        if (n <= 0) return -1;
+        sent += (uint32_t)n;
+    }
+    return 0;
+}
+
+static int fotos_open_ro(const char *path) {
+#ifdef HOST_PREVIEW
+    return open(path, O_RDONLY);
+#else
+    return (int)sc3(SYS_OPEN, (long)path, O_RDONLY, 0);
+#endif
+}
+
+static void fotos_close_fd(int fd) {
+    if (fd < 0) return;
+#ifdef HOST_PREVIEW
+    close(fd);
+#else
+    sc1(SYS_CLOSE, fd);
+#endif
+}
+
+static long fotos_read_fd(int fd, void *buf, uint32_t len) {
+#ifdef HOST_PREVIEW
+    return (long)read(fd, buf, (size_t)len);
+#else
+    return sc3(SYS_READ, fd, (long)buf, (long)len);
+#endif
+}
+
+static uint32_t fotos_file_size(int fd) {
+#ifdef HOST_PREVIEW
+    off_t sz = lseek(fd, 0, SEEK_END);
+    lseek(fd, 0, SEEK_SET);
+    return (sz > 0) ? (uint32_t)sz : 0u;
+#else
+    long sz = sc3(SYS_LSEEK, fd, 0, 2); /* SEEK_END = 2 */
+    sc3(SYS_LSEEK, fd, 0, 0);          /* SEEK_SET = 0 */
+    return (sz > 0) ? (uint32_t)sz : 0u;
+#endif
+}
+
+static void fotos_u32_str(uint32_t v, char *out) {
+    char tmp[16];
+    int n = 0;
+    if (v == 0u) { out[0] = '0'; out[1] = 0; return; }
+    while (v > 0u && n < 12) {
+        uint32_t rem = 0;
+        v = udiv32(v, 10u, &rem);
+        tmp[n++] = (char)('0' + rem);
+    }
+    for (int i = 0; i < n; i++) out[i] = tmp[n - 1 - i];
+    out[n] = 0;
+}
+
+static int fotos_str_ci_ends(const char *s, const char *suf) {
+    int sl = str_len(s), fl = str_len(suf);
+    if (sl < fl) return 0;
+    for (int i = 0; i < fl; i++) {
+        char a = s[sl - fl + i], b = suf[i];
+        if (a >= 'a' && a <= 'z') a = (char)(a - 32);
+        if (b >= 'a' && b <= 'z') b = (char)(b - 32);
+        if (a != b) return 0;
+    }
+    return 1;
+}
+
+static int fotos_hex_nibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+static void fotos_url_decode(const char *src, char *dst, int cap) {
+    int o = 0;
+    for (int i = 0; src[i] && o + 1 < cap; i++) {
+        if (src[i] == '%' && src[i + 1] && src[i + 2]) {
+            int hi = fotos_hex_nibble(src[i + 1]);
+            int lo = fotos_hex_nibble(src[i + 2]);
+            if (hi >= 0 && lo >= 0) {
+                dst[o++] = (char)((hi << 4) | lo);
+                i += 2;
+                continue;
+            }
+        }
+        dst[o++] = src[i];
+    }
+    dst[o] = 0;
+}
+
+/* Strictly validate "<dir>/<file>" with zero path traversal ("..") */
+static int fotos_safe_rel(const char *rel) {
+    int slashes = 0;
+    if (!rel || !rel[0] || rel[0] == '/' || rel[0] == '.') return 0;
+    for (int i = 0; rel[i]; i++) {
+        char c = rel[i];
+        if (c == '/') {
+            slashes++;
+            if (slashes > 1 || rel[i + 1] == 0 || rel[i + 1] == '.') return 0;
+        } else if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                     (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.')) {
+            return 0;
+        }
+        if (c == '.' && rel[i + 1] == '.') return 0;
+    }
+    return slashes == 1;
+}
+
+static void fotos_build_fullpath(const char *rel, char *out, int cap) {
+    str_copy(out, g_fotos_dcim_root, cap);
+    str_cat(out, "/", cap);
+    str_cat(out, rel, cap);
+}
+
+static void fotos_json_esc(char *dst, int cap, const char *s) {
+    int o = str_len(dst);
+    for (int i = 0; s && s[i] && o + 2 < cap; i++) {
+        char c = s[i];
+        if (c == '"' || c == '\\') { dst[o++] = '\\'; dst[o++] = c; }
+        else if ((uint8_t)c >= 0x20u) dst[o++] = c;
+    }
+    dst[o] = 0;
+}
+
+/* Live transfer telemetry update for camera PAGE_FOTOS */
+static uint32_t g_srv_tx_cnt = 0;
+static char     g_srv_last_ip[24];
+static char     g_srv_last_file[40];
+
+static void fotos_save_stat_file(void) {
+    char buf[192], nb[16];
+    buf[0] = 0;
+    str_cat(buf, "ALIVE=1\nTX=", sizeof(buf));
+    fotos_u32_str(g_srv_tx_cnt, nb);
+    str_cat(buf, nb, sizeof(buf));
+    str_cat(buf, "\nIP=", sizeof(buf));
+    str_cat(buf, g_srv_last_ip, sizeof(buf));
+    str_cat(buf, "\nLAST=", sizeof(buf));
+    str_cat(buf, g_srv_last_file, sizeof(buf));
+    str_cat(buf, "\n", sizeof(buf));
+#ifdef HOST_PREVIEW
+    int fd = open(FOTOS_STAT_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) { ssize_t r = write(fd, buf, (size_t)str_len(buf)); (void)r; close(fd); }
+#else
+    long fd = sc3(SYS_OPEN, (long)FOTOS_STAT_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) {
+        write_all((int)fd, buf, (uint32_t)str_len(buf));
+        sc1(SYS_CLOSE, fd);
+    }
+#endif
+}
+
+static void fotos_send_hdr(int cfd, const char *status, const char *ctype, uint32_t clen, const char *extra) {
+    char hdr[512], nb[16];
+    hdr[0] = 0;
+    str_cat(hdr, "HTTP/1.1 ", sizeof(hdr));
+    str_cat(hdr, status, sizeof(hdr));
+    str_cat(hdr, "\r\nContent-Type: ", sizeof(hdr));
+    str_cat(hdr, ctype, sizeof(hdr));
+    str_cat(hdr, "\r\nContent-Length: ", sizeof(hdr));
+    fotos_u32_str(clen, nb);
+    str_cat(hdr, nb, sizeof(hdr));
+    if (extra && extra[0]) {
+        str_cat(hdr, "\r\n", sizeof(hdr));
+        str_cat(hdr, extra, sizeof(hdr));
+    }
+    str_cat(hdr, "\r\nConnection: close\r\n\r\n", sizeof(hdr));
+    fotos_sock_send(cfd, hdr, (uint32_t)str_len(hdr));
+}
+
+/* ---- Photo Index Structures (Server Child BSS Only) ---- */
+typedef struct {
+    char     dir[20];
+    char     name[32];
+    char     raw[56];
+    uint32_t size;
+    int      roll;
+} FotosEntry;
+
+typedef struct {
+    int  roll;
+    int  count;
+    char film[28];
+    char date[24];
+    char lens[36];
+    char cover[56];
+} FotosRoll;
+
+static FotosEntry g_f_items[FOTOS_MAX_ITEMS];
+static FotosRoll  g_f_rolls[FOTOS_MAX_ROLLS];
+static uint8_t    g_f_iobuf[65536]; /* 64KB multipurpose I/O, EXIF, thumb & JSON buffer */
+
+/* Read directory entries (portable across ARMv7 SYS_GETDENTS64 and macOS HOST_PREVIEW) */
+typedef void (*fotos_dir_cb)(const char *name, void *ctx);
+
+static void fotos_iter_dir(const char *path, fotos_dir_cb cb, void *ctx) {
+#ifdef HOST_PREVIEW
+    DIR *d = opendir(path);
+    if (!d) return;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        if (de->d_name[0] == '.') continue;
+        cb(de->d_name, ctx);
+    }
+    closedir(d);
+#else
+    long fd = sc3(SYS_OPEN, (long)path, O_RDONLY, 0);
+    if (fd < 0) return;
+    uint8_t dbuf[4096];
+    for (;;) {
+        long n = sc3(SYS_GETDENTS64, fd, (long)dbuf, (long)sizeof(dbuf));
+        if (n <= 0) break;
+        long pos = 0;
+        while (pos < n) {
+            uint16_t reclen = *(uint16_t *)(dbuf + pos + 16);
+            if (reclen == 0) break;
+            const char *nm = (const char *)(dbuf + pos + 19);
+            if (nm[0] != '.') cb(nm, ctx);
+            pos += (long)reclen;
+        }
+    }
+    sc1(SYS_CLOSE, fd);
+#endif
+}
+
+typedef struct {
+    char dirs[16][20];
+    int  cnt;
+} DirListCtx;
+
+static void fotos_collect_dirs_cb(const char *nm, void *ctx) {
+    DirListCtx *dl = (DirListCtx *)ctx;
+    if (dl->cnt >= 16) return;
+    if (str_len(nm) >= 19) return;
+    str_copy(dl->dirs[dl->cnt++], nm, 20);
+}
+
+typedef struct {
+    const char *dir;
+    int         cnt;
+    char        raws[128][32];
+    int         raw_cnt;
+} FileScanCtx;
+
+static int fotos_parse_roll_num(const char *dir, const char *name) {
+    if (!str_equal(dir, "100MFILM")) return 0;
+    if ((name[0] == 'R' || name[0] == 'r') &&
+        name[1] >= '0' && name[1] <= '9' &&
+        name[2] >= '0' && name[2] <= '9' &&
+        name[3] >= '0' && name[3] <= '9' && name[4] == '_') {
+        return (name[1] - '0') * 100 + (name[2] - '0') * 10 + (name[3] - '0');
+    }
+    return 0;
+}
+
+static void fotos_collect_files_cb(const char *nm, void *ctx) {
+    FileScanCtx *fs = (FileScanCtx *)ctx;
+    if (nm[0] == '.' || str_len(nm) >= 31) return;
+    if (fotos_str_ci_ends(nm, ".JPG") || fotos_str_ci_ends(nm, ".JPEG")) {
+        if (fs->cnt >= FOTOS_MAX_ITEMS) return;
+        FotosEntry *e = &g_f_items[fs->cnt++];
+        memset(e, 0, sizeof(*e));
+        str_copy(e->dir, fs->dir, sizeof(e->dir));
+        str_copy(e->name, nm, sizeof(e->name));
+        e->roll = fotos_parse_roll_num(fs->dir, nm);
+        char fp[96];
+        str_copy(fp, g_fotos_dcim_root, sizeof(fp));
+        str_cat(fp, "/", sizeof(fp));
+        str_cat(fp, fs->dir, sizeof(fp));
+        str_cat(fp, "/", sizeof(fp));
+        str_cat(fp, nm, sizeof(fp));
+        int fd = fotos_open_ro(fp);
+        if (fd >= 0) { e->size = fotos_file_size(fd); fotos_close_fd(fd); }
+    } else if (fotos_str_ci_ends(nm, ".SRW") || fotos_str_ci_ends(nm, ".DNG")) {
+        if (fs->raw_cnt < 128) str_copy(fs->raws[fs->raw_cnt++], nm, 32);
+    }
+}
+
+static int fotos_stem_match(const char *jpg, const char *raw) {
+    int i = 0;
+    while (jpg[i] && jpg[i] != '.' && raw[i] && raw[i] != '.') {
+        char a = jpg[i], b = raw[i];
+        if (a >= 'a' && a <= 'z') a = (char)(a - 32);
+        if (b >= 'a' && b <= 'z') b = (char)(b - 32);
+        if (a != b) return 0;
+        i++;
+    }
+    return (jpg[i] == '.' && raw[i] == '.');
+}
+
+static void fotos_read_roll_meta(int roll_num, FotosRoll *r) {
+    char p[96], r3[4];
+    fmt_3digit(roll_num, r3);
+    str_copy(p, g_fotos_dcim_root, sizeof(p));
+    str_cat(p, "/100MFILM/ROLL_", sizeof(p));
+    str_cat(p, r3, sizeof(p));
+    str_cat(p, ".TXT", sizeof(p));
+    int fd = fotos_open_ro(p);
+    if (fd < 0) return;
+    char buf[384];
+    long n = fotos_read_fd(fd, buf, (uint32_t)(sizeof(buf) - 1));
+    fotos_close_fd(fd);
+    if (n <= 0) return;
+    buf[n] = 0;
+    for (int i = 0; i < (int)n; i++) {
+        if (i == 0 || buf[i - 1] == '\n') {
+            int eq = i;
+            while (eq < (int)n && buf[eq] != '=' && buf[eq] != '\n') eq++;
+            if (eq >= (int)n || buf[eq] != '=') continue;
+            int end = eq + 1;
+            while (end < (int)n && buf[end] != '\n' && buf[end] != '\r') end++;
+            char val[44];
+            int vl = end - (eq + 1);
+            if (vl >= (int)sizeof(val)) vl = (int)sizeof(val) - 1;
+            for (int k = 0; k < vl; k++) val[k] = buf[eq + 1 + k];
+            val[vl] = 0;
+            int kl = eq - i;
+            if (kl == 4 && buf[i]=='F' && buf[i+1]=='I' && buf[i+2]=='L' && buf[i+3]=='M') str_copy(r->film, val, sizeof(r->film));
+            else if (kl == 4 && buf[i]=='D' && buf[i+1]=='A' && buf[i+2]=='T' && buf[i+3]=='E') str_copy(r->date, val, sizeof(r->date));
+            else if (kl == 4 && buf[i]=='L' && buf[i+1]=='E' && buf[i+2]=='N' && buf[i+3]=='S') str_copy(r->lens, val, sizeof(r->lens));
+        }
+    }
+}
+
+static int fotos_str_cmp(const char *a, const char *b) {
+    while (*a && *a == *b) { a++; b++; }
+    return (int)(uint8_t)*a - (int)(uint8_t)*b;
+}
+
+static int fotos_scan_all(int *out_roll_cnt) {
+    DirListCtx dl;
+    memset(&dl, 0, sizeof(dl));
+    fotos_iter_dir(g_fotos_dcim_root, fotos_collect_dirs_cb, &dl);
+
+    FileScanCtx fs;
+    memset(&fs, 0, sizeof(fs));
+    for (int d = 0; d < dl.cnt; d++) {
+        int start_idx = fs.cnt;
+        fs.dir = dl.dirs[d];
+        fs.raw_cnt = 0;
+        char dp[96];
+        str_copy(dp, g_fotos_dcim_root, sizeof(dp));
+        str_cat(dp, "/", sizeof(dp));
+        str_cat(dp, dl.dirs[d], sizeof(dp));
+        fotos_iter_dir(dp, fotos_collect_files_cb, &fs);
+        /* Pair matching .SRW / .DNG with .JPG inside same folder */
+        for (int i = start_idx; i < fs.cnt; i++) {
+            for (int r = 0; r < fs.raw_cnt; r++) {
+                if (fotos_stem_match(g_f_items[i].name, fs.raws[r])) {
+                    str_copy(g_f_items[i].raw, fs.dir, sizeof(g_f_items[i].raw));
+                    str_cat(g_f_items[i].raw, "/", sizeof(g_f_items[i].raw));
+                    str_cat(g_f_items[i].raw, fs.raws[r], sizeof(g_f_items[i].raw));
+                    break;
+                }
+            }
+        }
+    }
+
+    /* Sort newest first by (roll desc / dir desc / filename desc) */
+    for (int i = 0; i < fs.cnt; i++) {
+        for (int j = i + 1; j < fs.cnt; j++) {
+            int c = fotos_str_cmp(g_f_items[j].name, g_f_items[i].name);
+            if (c == 0) c = fotos_str_cmp(g_f_items[j].dir, g_f_items[i].dir);
+            if (c > 0) {
+                FotosEntry tmp = g_f_items[i];
+                g_f_items[i] = g_f_items[j];
+                g_f_items[j] = tmp;
+            }
+        }
+    }
+
+    /* Group film rolls */
+    int rcnt = 0;
+    for (int i = 0; i < fs.cnt; i++) {
+        int rn = g_f_items[i].roll;
+        if (rn <= 0) continue;
+        int ri = -1;
+        for (int k = 0; k < rcnt; k++) if (g_f_rolls[k].roll == rn) { ri = k; break; }
+        if (ri < 0) {
+            if (rcnt >= FOTOS_MAX_ROLLS) continue;
+            ri = rcnt++;
+            memset(&g_f_rolls[ri], 0, sizeof(FotosRoll));
+            g_f_rolls[ri].roll = rn;
+            str_copy(g_f_rolls[ri].film, "M-Film Roll", sizeof(g_f_rolls[ri].film));
+            str_copy(g_f_rolls[ri].cover, g_f_items[i].dir, sizeof(g_f_rolls[ri].cover));
+            str_cat(g_f_rolls[ri].cover, "/", sizeof(g_f_rolls[ri].cover));
+            str_cat(g_f_rolls[ri].cover, g_f_items[i].name, sizeof(g_f_rolls[ri].cover));
+            fotos_read_roll_meta(rn, &g_f_rolls[ri]);
+        }
+        g_f_rolls[ri].count++;
+    }
+    /* Sort rolls newest roll number first */
+    for (int i = 0; i < rcnt; i++) {
+        for (int j = i + 1; j < rcnt; j++) {
+            if (g_f_rolls[j].roll > g_f_rolls[i].roll) {
+                FotosRoll tmp = g_f_rolls[i];
+                g_f_rolls[i] = g_f_rolls[j];
+                g_f_rolls[j] = tmp;
+            }
+        }
+    }
+    if (out_roll_cnt) *out_roll_cnt = rcnt;
+    return fs.cnt;
+}
+
+static void fotos_handle_info(int cfd) {
+    char lens[64] = "Uncoded M-Lens";
+    char film[40] = "Standard";
+    int fd = fotos_open_ro(FOTOS_CAM_PATH);
+    if (fd >= 0) {
+        char buf[256];
+        long n = fotos_read_fd(fd, buf, (uint32_t)(sizeof(buf) - 1));
+        fotos_close_fd(fd);
+        if (n > 0) {
+            buf[n] = 0;
+            for (int i = 0; i < (int)n; i++) {
+                if (i == 0 || buf[i - 1] == '\n') {
+                    int eq = i;
+                    while (eq < (int)n && buf[eq] != '=' && buf[eq] != '\n') eq++;
+                    if (eq >= (int)n || buf[eq] != '=') continue;
+                    int end = eq + 1;
+                    while (end < (int)n && buf[end] != '\n' && buf[end] != '\r') end++;
+                    char val[64];
+                    int vl = end - (eq + 1);
+                    if (vl >= (int)sizeof(val)) vl = (int)sizeof(val) - 1;
+                    for (int k = 0; k < vl; k++) val[k] = buf[eq + 1 + k];
+                    val[vl] = 0;
+                    if (eq - i == 4 && buf[i]=='L' && buf[i+1]=='E') str_copy(lens, val, sizeof(lens));
+                    else if (eq - i == 4 && buf[i]=='F' && buf[i+1]=='I') str_copy(film, val, sizeof(film));
+                }
+            }
+        }
+    }
+    char out[384];
+    out[0] = 0;
+    str_cat(out, "{\"camera\":\"Leica M11-P · NX2000\",\"ssid\":\"NX2000-ESP32\",\"lens\":\"", sizeof(out));
+    fotos_json_esc(out, sizeof(out), lens);
+    str_cat(out, "\",\"film\":\"", sizeof(out));
+    fotos_json_esc(out, sizeof(out), film);
+    str_cat(out, "\"}", sizeof(out));
+    fotos_send_hdr(cfd, "200 OK", "application/json; charset=utf-8", (uint32_t)str_len(out), "Cache-Control: no-cache");
+    fotos_sock_send(cfd, out, (uint32_t)str_len(out));
+}
+
+static void fotos_handle_photos(int cfd) {
+    int rcnt = 0;
+    int cnt = fotos_scan_all(&rcnt);
+    char *jb = (char *)g_f_iobuf;
+    const int cap = (int)sizeof(g_f_iobuf);
+    jb[0] = 0;
+    str_cat(jb, "{\"photos\":[", cap);
+    for (int i = 0; i < cnt && str_len(jb) < cap - 512; i++) {
+        FotosEntry *e = &g_f_items[i];
+        const char *rfilm = "", *rdate = "", *rlens = "";
+        if (e->roll > 0) {
+            for (int k = 0; k < rcnt; k++) {
+                if (g_f_rolls[k].roll == e->roll) {
+                    rfilm = g_f_rolls[k].film;
+                    rdate = g_f_rolls[k].date;
+                    rlens = g_f_rolls[k].lens;
+                    break;
+                }
+            }
+        }
+        char nb[16];
+        if (i > 0) str_cat(jb, ",", cap);
+        str_cat(jb, "{\"id\":\"", cap);
+        fotos_json_esc(jb, cap, e->dir); str_cat(jb, "/", cap); fotos_json_esc(jb, cap, e->name);
+        str_cat(jb, "\",\"name\":\"", cap); fotos_json_esc(jb, cap, e->name);
+        str_cat(jb, "\",\"size\":", cap); fotos_u32_str(e->size, nb); str_cat(jb, nb, cap);
+        str_cat(jb, ",\"roll\":", cap); fotos_u32_str((uint32_t)e->roll, nb); str_cat(jb, nb, cap);
+        if (rfilm[0]) { str_cat(jb, ",\"film\":\"", cap); fotos_json_esc(jb, cap, rfilm); str_cat(jb, "\"", cap); }
+        if (rdate[0]) { str_cat(jb, ",\"date\":\"", cap); fotos_json_esc(jb, cap, rdate); str_cat(jb, "\"", cap); }
+        if (rlens[0]) { str_cat(jb, ",\"lens\":\"", cap); fotos_json_esc(jb, cap, rlens); str_cat(jb, "\"", cap); }
+        if (e->raw[0]) { str_cat(jb, ",\"raw\":\"", cap); fotos_json_esc(jb, cap, e->raw); str_cat(jb, "\"", cap); }
+        str_cat(jb, "}", cap);
+    }
+    str_cat(jb, "],\"rolls\":[", cap);
+    for (int k = 0; k < rcnt && str_len(jb) < cap - 256; k++) {
+        FotosRoll *r = &g_f_rolls[k];
+        char nb[16];
+        if (k > 0) str_cat(jb, ",", cap);
+        str_cat(jb, "{\"roll\":", cap); fotos_u32_str((uint32_t)r->roll, nb); str_cat(jb, nb, cap);
+        str_cat(jb, ",\"count\":", cap); fotos_u32_str((uint32_t)r->count, nb); str_cat(jb, nb, cap);
+        str_cat(jb, ",\"film\":\"", cap); fotos_json_esc(jb, cap, r->film);
+        str_cat(jb, "\",\"date\":\"", cap); fotos_json_esc(jb, cap, r->date);
+        str_cat(jb, "\",\"lens\":\"", cap); fotos_json_esc(jb, cap, r->lens);
+        str_cat(jb, "\",\"cover\":\"", cap); fotos_json_esc(jb, cap, r->cover);
+        str_cat(jb, "\"}", cap);
+    }
+    str_cat(jb, "]}", cap);
+    fotos_send_hdr(cfd, "200 OK", "application/json; charset=utf-8", (uint32_t)str_len(jb), "Cache-Control: no-cache");
+    fotos_sock_send(cfd, jb, (uint32_t)str_len(jb));
+}
+
+/* Stream full file (with optional download Content-Disposition) */
+static void fotos_handle_file(int cfd, const char *rel, int as_dl, int track_stat) {
+    if (!fotos_safe_rel(rel)) {
+        fotos_send_hdr(cfd, "400 Bad Request", "text/plain", 11, NULL);
+        fotos_sock_send(cfd, "Bad path\r\n ", 11);
+        return;
+    }
+    char fp[128];
+    fotos_build_fullpath(rel, fp, sizeof(fp));
+    int fd = fotos_open_ro(fp);
+    if (fd < 0) {
+        fotos_send_hdr(cfd, "404 Not Found", "text/plain", 9, NULL);
+        fotos_sock_send(cfd, "Not Found", 9);
+        return;
+    }
+    uint32_t fsz = fotos_file_size(fd);
+    const char *ctype = (fotos_str_ci_ends(rel, ".JPG") || fotos_str_ci_ends(rel, ".JPEG"))
+                        ? "image/jpeg" : "application/octet-stream";
+    const char *bn = rel;
+    for (int i = 0; rel[i]; i++) if (rel[i] == '/') bn = rel + i + 1;
+
+    char extra[160];
+    extra[0] = 0;
+    if (as_dl) {
+        str_cat(extra, "Content-Disposition: attachment; filename=\"", sizeof(extra));
+        str_cat(extra, bn, sizeof(extra));
+        str_cat(extra, "\"", sizeof(extra));
+    } else {
+        str_cat(extra, "Cache-Control: public, max-age=3600", sizeof(extra));
+    }
+    fotos_send_hdr(cfd, "200 OK", ctype, fsz, extra);
+    uint32_t sent = 0;
+    while (sent < fsz) {
+        long n = fotos_read_fd(fd, g_f_iobuf, 32768u);
+        if (n <= 0) break;
+        if (fotos_sock_send(cfd, g_f_iobuf, (uint32_t)n) < 0) break;
+        sent += (uint32_t)n;
+    }
+    fotos_close_fd(fd);
+    if (track_stat && sent == fsz && fsz > 0u) {
+        g_srv_tx_cnt++;
+        str_copy(g_srv_last_file, bn, sizeof(g_srv_last_file));
+        fotos_save_stat_file();
+    }
+}
+
+/* Ultra-fast APP1 EXIF embedded JPEG thumbnail extractor (~8KB vs 6MB original!) */
+static void fotos_handle_thumb(int cfd, const char *rel) {
+    if (!fotos_safe_rel(rel)) {
+        fotos_send_hdr(cfd, "400 Bad Request", "text/plain", 8, NULL);
+        fotos_sock_send(cfd, "Bad path", 8);
+        return;
+    }
+    char fp[128];
+    fotos_build_fullpath(rel, fp, sizeof(fp));
+    int fd = fotos_open_ro(fp);
+    if (fd < 0) {
+        fotos_send_hdr(cfd, "404 Not Found", "text/plain", 9, NULL);
+        fotos_sock_send(cfd, "Not Found", 9);
+        return;
+    }
+    long n = fotos_read_fd(fd, g_f_iobuf, sizeof(g_f_iobuf));
+    if (n > 256 && g_f_iobuf[0] == 0xFFu && g_f_iobuf[1] == 0xD8u) {
+        /* Locate APP1 (FF E1) segment bounds */
+        int pos = 2;
+        while (pos + 4 < n && g_f_iobuf[pos] == 0xFFu) {
+            uint8_t mk = g_f_iobuf[pos + 1];
+            if (mk == 0xDAu || mk == 0xD9u) break; /* SOS or EOI */
+            int seglen = ((int)g_f_iobuf[pos + 2] << 8) | (int)g_f_iobuf[pos + 3];
+            if (seglen < 2) break;
+            if (mk == 0xE1u && pos + 10 < n &&
+                g_f_iobuf[pos + 4] == 'E' && g_f_iobuf[pos + 5] == 'x' &&
+                g_f_iobuf[pos + 6] == 'i' && g_f_iobuf[pos + 7] == 'f') {
+                int seg_end = pos + 2 + seglen;
+                if (seg_end > n) seg_end = (int)n;
+                /* Search for embedded thumbnail SOI (FF D8 FF) inside APP1 */
+                int soi = -1;
+                for (int k = pos + 16; k + 3 < seg_end; k++) {
+                    if (g_f_iobuf[k] == 0xFFu && g_f_iobuf[k + 1] == 0xD8u && g_f_iobuf[k + 2] == 0xFFu) {
+                        soi = k;
+                        break;
+                    }
+                }
+                if (soi > 0) {
+                    int eoi = -1;
+                    for (int k = seg_end - 2; k > soi + 128; k--) {
+                        if (g_f_iobuf[k] == 0xFFu && g_f_iobuf[k + 1] == 0xD9u) {
+                            eoi = k + 2;
+                            break;
+                        }
+                    }
+                    if (eoi > soi + 256) {
+                        fotos_close_fd(fd);
+                        uint32_t tlen = (uint32_t)(eoi - soi);
+                        fotos_send_hdr(cfd, "200 OK", "image/jpeg", tlen, "Cache-Control: public, max-age=86400");
+                        fotos_sock_send(cfd, g_f_iobuf + soi, tlen);
+                        return;
+                    }
+                }
+                break;
+            }
+            pos += 2 + seglen;
+        }
+    }
+    /* Fallback: stream full JPEG (e.g., compact developed M-Film prints) */
+    fotos_close_fd(fd);
+    fotos_handle_file(cfd, rel, 0, 0);
+}
+
+/* Pure-C EXIF parser for Lightbox metadata drawer (zero FPU, reads <= 64KB) */
+static uint16_t fx_r16(const uint8_t *p, int le) {
+    return le ? (uint16_t)(p[0] | ((uint16_t)p[1] << 8)) : (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+}
+static uint32_t fx_r32(const uint8_t *p, int le) {
+    return le ? ((uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24))
+              : (((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3]);
+}
+static void fx_copy_ascii(const uint8_t *tiff, int tlen, uint32_t cnt, uint32_t off, const uint8_t *inline_p, char *dst, int cap) {
+    const uint8_t *src = (cnt <= 4u) ? inline_p : ((off < (uint32_t)tlen) ? (tiff + off) : NULL);
+    if (!src) return;
+    uint32_t mx = (cnt <= 4u) ? cnt : ((off + cnt <= (uint32_t)tlen) ? cnt : ((uint32_t)tlen - off));
+    int o = 0;
+    for (uint32_t i = 0; i < mx && o + 1 < cap && src[i] != 0; i++) {
+        if (src[i] >= 0x20u && src[i] < 0x7Fu) dst[o++] = (char)src[i];
+    }
+    while (o > 0 && dst[o - 1] == ' ') o--;
+    dst[o] = 0;
+}
+
+static void fotos_handle_exif(int cfd, const char *rel) {
+    char shutter[24] = "", aperture[24] = "", iso[16] = "", focal[20] = "";
+    char lens[64] = "", date[32] = "", gps[48] = "";
+    if (fotos_safe_rel(rel)) {
+        char fp[128];
+        fotos_build_fullpath(rel, fp, sizeof(fp));
+        int fd = fotos_open_ro(fp);
+        if (fd >= 0) {
+            long n = fotos_read_fd(fd, g_f_iobuf, sizeof(g_f_iobuf));
+            fotos_close_fd(fd);
+            int pos = 2;
+            while (pos + 12 < n && g_f_iobuf[pos] == 0xFFu) {
+                uint8_t mk = g_f_iobuf[pos + 1];
+                if (mk == 0xDAu || mk == 0xD9u) break;
+                int seglen = ((int)g_f_iobuf[pos + 2] << 8) | (int)g_f_iobuf[pos + 3];
+                if (seglen < 2) break;
+                if (mk == 0xE1u && g_f_iobuf[pos + 4] == 'E' && g_f_iobuf[pos + 5] == 'x' &&
+                    g_f_iobuf[pos + 6] == 'i' && g_f_iobuf[pos + 7] == 'f') {
+                    const uint8_t *tiff = g_f_iobuf + pos + 10;
+                    int tlen = (pos + 2 + seglen < n ? (pos + 2 + seglen) : (int)n) - (pos + 10);
+                    if (tlen > 16) {
+                        int le = (tiff[0] == 'I' && tiff[1] == 'I');
+                        uint32_t ifd0 = fx_r32(tiff + 4, le);
+                        uint32_t exif_off = 0, gps_off = 0;
+                        if (ifd0 + 2u < (uint32_t)tlen) {
+                            uint16_t ne = fx_r16(tiff + ifd0, le);
+                            for (uint16_t i = 0; i < ne; i++) {
+                                uint32_t eo = ifd0 + 2u + (uint32_t)i * 12u;
+                                if (eo + 12u > (uint32_t)tlen) break;
+                                uint16_t tag = fx_r16(tiff + eo, le);
+                                uint32_t cnt = fx_r32(tiff + eo + 4u, le);
+                                uint32_t val = fx_r32(tiff + eo + 8u, le);
+                                if (tag == 0x8769u) exif_off = val;
+                                else if (tag == 0x8825u) gps_off = val;
+                                else if (tag == 0x0132u && !date[0]) fx_copy_ascii(tiff, tlen, cnt, val, tiff + eo + 8u, date, sizeof(date));
+                            }
+                        }
+                        if (exif_off > 0u && exif_off + 2u < (uint32_t)tlen) {
+                            uint16_t ne = fx_r16(tiff + exif_off, le);
+                            for (uint16_t i = 0; i < ne; i++) {
+                                uint32_t eo = exif_off + 2u + (uint32_t)i * 12u;
+                                if (eo + 12u > (uint32_t)tlen) break;
+                                uint16_t tag = fx_r16(tiff + eo, le);
+                                uint32_t cnt = fx_r32(tiff + eo + 4u, le);
+                                uint32_t val = fx_r32(tiff + eo + 8u, le);
+                                if (tag == 0x9003u) fx_copy_ascii(tiff, tlen, cnt, val, tiff + eo + 8u, date, sizeof(date));
+                                else if (tag == 0xA434u) fx_copy_ascii(tiff, tlen, cnt, val, tiff + eo + 8u, lens, sizeof(lens));
+                                else if (tag == 0x8827u) {
+                                    uint16_t iv = fx_r16(tiff + eo + 8u, le);
+                                    if (iv > 0u) fotos_u32_str(iv, iso);
+                                } else if (tag == 0x829Au && val + 8u <= (uint32_t)tlen) {
+                                    uint32_t num = fx_r32(tiff + val, le), den = fx_r32(tiff + val + 4u, le);
+                                    if (num > 0u && den > 0u) {
+                                        char nb[16];
+                                        if (num < den) {
+                                            uint32_t inv = udiv32(den + (num >> 1), num, NULL);
+                                            str_copy(shutter, "1/", sizeof(shutter));
+                                            fotos_u32_str(inv, nb); str_cat(shutter, nb, sizeof(shutter));
+                                            str_cat(shutter, "s", sizeof(shutter));
+                                        } else {
+                                            uint32_t rem = 0, w = udiv32(num, den, &rem);
+                                            fotos_u32_str(w, shutter);
+                                            if (rem > 0u) {
+                                                uint32_t d1 = udiv32(rem * 10u, den, NULL);
+                                                if (d1 > 0u) { str_cat(shutter, ".", sizeof(shutter)); fotos_u32_str(d1, nb); str_cat(shutter, nb, sizeof(shutter)); }
+                                            }
+                                            str_cat(shutter, "s", sizeof(shutter));
+                                        }
+                                    }
+                                } else if (tag == 0x829Du && val + 8u <= (uint32_t)tlen) {
+                                    uint32_t num = fx_r32(tiff + val, le), den = fx_r32(tiff + val + 4u, le);
+                                    if (num > 0u && den > 0u) {
+                                        uint32_t f10 = udiv32(num * 10u + (den >> 1), den, NULL);
+                                        uint32_t rem = 0, w = udiv32(f10, 10u, &rem);
+                                        char nb[16];
+                                        str_copy(aperture, "f/", sizeof(aperture));
+                                        fotos_u32_str(w, nb); str_cat(aperture, nb, sizeof(aperture));
+                                        if (rem > 0u) { str_cat(aperture, ".", sizeof(aperture)); fotos_u32_str(rem, nb); str_cat(aperture, nb, sizeof(aperture)); }
+                                    }
+                                } else if (tag == 0x920Au && val + 8u <= (uint32_t)tlen) {
+                                    uint32_t num = fx_r32(tiff + val, le), den = fx_r32(tiff + val + 4u, le);
+                                    if (num > 0u && den > 0u) {
+                                        uint32_t mm = udiv32(num + (den >> 1), den, NULL);
+                                        fotos_u32_str(mm, focal);
+                                        str_cat(focal, "mm", sizeof(focal));
+                                    }
+                                }
+                            }
+                        }
+                        if (gps_off > 0u && gps_off + 2u < (uint32_t)tlen) {
+                            char lref = 'N', rref = 'E';
+                            uint32_t lat_off = 0, lon_off = 0;
+                            uint16_t ne = fx_r16(tiff + gps_off, le);
+                            for (uint16_t i = 0; i < ne; i++) {
+                                uint32_t eo = gps_off + 2u + (uint32_t)i * 12u;
+                                if (eo + 12u > (uint32_t)tlen) break;
+                                uint16_t tag = fx_r16(tiff + eo, le);
+                                uint32_t val = fx_r32(tiff + eo + 8u, le);
+                                if (tag == 1u) lref = (char)tiff[eo + 8u];
+                                else if (tag == 2u) lat_off = val;
+                                else if (tag == 3u) rref = (char)tiff[eo + 8u];
+                                else if (tag == 4u) lon_off = val;
+                            }
+                            if (lat_off > 0u && lon_off > 0u && lat_off + 24u <= (uint32_t)tlen && lon_off + 24u <= (uint32_t)tlen) {
+                                uint32_t coords[2] = { lat_off, lon_off };
+                                char refs[2] = { lref == 'S' ? 'S' : 'N', rref == 'W' ? 'W' : 'E' };
+                                for (int c = 0; c < 2; c++) {
+                                    const uint8_t *p = tiff + coords[c];
+                                    uint32_t dn = fx_r32(p, le), dd = fx_r32(p + 4, le);
+                                    uint32_t mn = fx_r32(p + 8, le), md = fx_r32(p + 12, le);
+                                    uint32_t sn = fx_r32(p + 16, le), sd = fx_r32(p + 20, le);
+                                    if (!dd) dd = 1;
+                                    if (!md) md = 1;
+                                    if (!sd) sd = 1;
+                                    while ((dn > 200000u || dd > 200000u) && dd > 1u) { dn >>= 1; dd >>= 1; }
+                                    while ((mn > 200000u || md > 200000u) && md > 1u) { mn >>= 1; md >>= 1; }
+                                    while ((sn > 200000u || sd > 200000u) && sd > 1u) { sn >>= 1; sd >>= 1; }
+                                    uint32_t deg_e4 = udiv32(dn * 10000u, dd, NULL) +
+                                                      udiv32(mn * 10000u, md * 60u, NULL) +
+                                                      udiv32(sn * 1000u, sd * 360u, NULL);
+                                    uint32_t frac = 0, whole = udiv32(deg_e4, 10000u, &frac);
+                                    char nb[16];
+                                    if (c == 1) str_cat(gps, ", ", sizeof(gps));
+                                    fotos_u32_str(whole, nb); str_cat(gps, nb, sizeof(gps));
+                                    str_cat(gps, ".", sizeof(gps));
+                                    uint32_t ftmp = frac;
+                                    char f4[5];
+                                    f4[4] = 0;
+                                    for (int k = 3; k >= 0; k--) { uint32_t r = 0; ftmp = udiv32(ftmp, 10u, &r); f4[k] = (char)('0' + r); }
+                                    str_cat(gps, f4, sizeof(gps));
+                                    char rs[3] = { ' ', refs[c], 0 };
+                                    str_cat(gps, rs, sizeof(gps));
+                                }
+                            }
+                        }
+                    }
+                    break;
+                }
+                pos += 2 + seglen;
+            }
+        }
+    }
+    char out[512];
+    out[0] = 0;
+    str_cat(out, "{\"shutter\":\"", sizeof(out)); fotos_json_esc(out, sizeof(out), shutter);
+    str_cat(out, "\",\"aperture\":\"", sizeof(out)); fotos_json_esc(out, sizeof(out), aperture);
+    str_cat(out, "\",\"iso\":\"", sizeof(out)); fotos_json_esc(out, sizeof(out), iso);
+    str_cat(out, "\",\"focal\":\"", sizeof(out)); fotos_json_esc(out, sizeof(out), focal);
+    str_cat(out, "\",\"lens\":\"", sizeof(out)); fotos_json_esc(out, sizeof(out), lens);
+    str_cat(out, "\",\"date\":\"", sizeof(out)); fotos_json_esc(out, sizeof(out), date);
+    str_cat(out, "\",\"gps\":\"", sizeof(out)); fotos_json_esc(out, sizeof(out), gps);
+    str_cat(out, "\"}", sizeof(out));
+    fotos_send_hdr(cfd, "200 OK", "application/json; charset=utf-8", (uint32_t)str_len(out), "Cache-Control: public, max-age=3600");
+    fotos_sock_send(cfd, out, (uint32_t)str_len(out));
+}
+
+/* ---- Streaming Uncompressed (STORE) ZIP Generator with IEEE CRC32 ---- */
+static uint32_t g_crc32_tab[256];
+static int      g_crc32_ready = 0;
+
+static void fotos_crc32_init(void) {
+    if (g_crc32_ready) return;
+    for (uint32_t i = 0; i < 256u; i++) {
+        uint32_t c = i;
+        for (int b = 0; b < 8; b++) c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+        g_crc32_tab[i] = c;
+    }
+    g_crc32_ready = 1;
+}
+
+static uint32_t fotos_crc32_update(uint32_t crc, const uint8_t *buf, uint32_t len) {
+    for (uint32_t i = 0; i < len; i++) crc = g_crc32_tab[(crc ^ buf[i]) & 0xFFu] ^ (crc >> 8);
+    return crc;
+}
+
+static void zip_w16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v & 0xFFu); p[1] = (uint8_t)(v >> 8); }
+static void zip_w32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)(v & 0xFFu); p[1] = (uint8_t)((v >> 8) & 0xFFu);
+    p[2] = (uint8_t)((v >> 16) & 0xFFu); p[3] = (uint8_t)((v >> 24) & 0xFFu);
+}
+
+typedef struct {
+    char     rel[56];
+    char     bn[32];
+    uint32_t size;
+    uint32_t crc;
+    uint32_t loc_off;
+} ZipItem;
+
+static void fotos_handle_zip(int cfd, const char *query_f) {
+    fotos_crc32_init();
+    ZipItem items[FOTOS_MAX_ZIP];
+    int cnt = 0;
+    const char *p = query_f;
+    while (p && *p && cnt < FOTOS_MAX_ZIP) {
+        char raw_tok[80], rel[56];
+        int tl = 0;
+        while (*p && *p != ',' && *p != '&' && tl + 1 < (int)sizeof(raw_tok)) raw_tok[tl++] = *p++;
+        raw_tok[tl] = 0;
+        if (*p == ',') p++;
+        fotos_url_decode(raw_tok, rel, sizeof(rel));
+        if (!fotos_safe_rel(rel)) continue;
+        char fp[128];
+        fotos_build_fullpath(rel, fp, sizeof(fp));
+        int fd = fotos_open_ro(fp);
+        if (fd < 0) continue;
+        uint32_t fsz = fotos_file_size(fd);
+        uint32_t crc = 0xFFFFFFFFu;
+        uint32_t rd = 0;
+        while (rd < fsz) {
+            long n = fotos_read_fd(fd, g_f_iobuf, 32768u);
+            if (n <= 0) break;
+            crc = fotos_crc32_update(crc, g_f_iobuf, (uint32_t)n);
+            rd += (uint32_t)n;
+        }
+        fotos_close_fd(fd);
+        if (rd != fsz) continue;
+        ZipItem *zi = &items[cnt++];
+        str_copy(zi->rel, rel, sizeof(zi->rel));
+        const char *bn = rel;
+        for (int k = 0; rel[k]; k++) if (rel[k] == '/') bn = rel + k + 1;
+        str_copy(zi->bn, bn, sizeof(zi->bn));
+        zi->size = fsz;
+        zi->crc = crc ^ 0xFFFFFFFFu;
+    }
+    if (cnt == 0) {
+        fotos_send_hdr(cfd, "404 Not Found", "text/plain", 8, NULL);
+        fotos_sock_send(cfd, "No files", 8);
+        return;
+    }
+
+    /* Compute exact ZIP Content-Length */
+    uint32_t cur_off = 0, cd_size = 0;
+    for (int i = 0; i < cnt; i++) {
+        uint32_t nl = (uint32_t)str_len(items[i].bn);
+        items[i].loc_off = cur_off;
+        cur_off += 30u + nl + items[i].size;
+        cd_size += 46u + nl;
+    }
+    uint32_t total_len = cur_off + cd_size + 22u;
+    fotos_send_hdr(cfd, "200 OK", "application/zip", total_len,
+                   "Content-Disposition: attachment; filename=\"Leica_M11_Photos.zip\"");
+
+    /* Stream Local File Headers + Uncompressed File Payloads */
+    for (int i = 0; i < cnt; i++) {
+        uint32_t nl = (uint32_t)str_len(items[i].bn);
+        uint8_t lh[30];
+        memset(lh, 0, sizeof(lh));
+        zip_w32(lh + 0, 0x04034B50u);
+        zip_w16(lh + 4, 20u);
+        zip_w32(lh + 14, items[i].crc);
+        zip_w32(lh + 18, items[i].size);
+        zip_w32(lh + 22, items[i].size);
+        zip_w16(lh + 26, (uint16_t)nl);
+        if (fotos_sock_send(cfd, lh, 30u) < 0) return;
+        if (fotos_sock_send(cfd, items[i].bn, nl) < 0) return;
+        char fp[128];
+        fotos_build_fullpath(items[i].rel, fp, sizeof(fp));
+        int fd = fotos_open_ro(fp);
+        if (fd < 0) return;
+        uint32_t sent = 0;
+        while (sent < items[i].size) {
+            long n = fotos_read_fd(fd, g_f_iobuf, 32768u);
+            if (n <= 0) break;
+            if (fotos_sock_send(cfd, g_f_iobuf, (uint32_t)n) < 0) { fotos_close_fd(fd); return; }
+            sent += (uint32_t)n;
+        }
+        fotos_close_fd(fd);
+    }
+
+    /* Stream Central Directory */
+    for (int i = 0; i < cnt; i++) {
+        uint32_t nl = (uint32_t)str_len(items[i].bn);
+        uint8_t ch[46];
+        memset(ch, 0, sizeof(ch));
+        zip_w32(ch + 0, 0x02014B50u);
+        zip_w16(ch + 4, 20u);
+        zip_w16(ch + 6, 20u);
+        zip_w32(ch + 16, items[i].crc);
+        zip_w32(ch + 20, items[i].size);
+        zip_w32(ch + 24, items[i].size);
+        zip_w16(ch + 28, (uint16_t)nl);
+        zip_w32(ch + 42, items[i].loc_off);
+        if (fotos_sock_send(cfd, ch, 46u) < 0) return;
+        if (fotos_sock_send(cfd, items[i].bn, nl) < 0) return;
+    }
+
+    /* End of Central Directory Record */
+    uint8_t eocd[22];
+    memset(eocd, 0, sizeof(eocd));
+    zip_w32(eocd + 0, 0x06054B50u);
+    zip_w16(eocd + 8, (uint16_t)cnt);
+    zip_w16(eocd + 10, (uint16_t)cnt);
+    zip_w32(eocd + 12, cd_size);
+    zip_w32(eocd + 16, cur_off);
+    fotos_sock_send(cfd, eocd, 22u);
+
+    g_srv_tx_cnt += (uint32_t)cnt;
+    str_copy(g_srv_last_file, "Leica_M11_Photos.zip", sizeof(g_srv_last_file));
+    fotos_save_stat_file();
+}
+
+static int fotos_starts_with(const char *s, const char *pre) {
+    for (int i = 0; pre[i]; i++) if (s[i] != pre[i]) return 0;
+    return 1;
+}
+
+static void fotos_handle_client(int cfd, const char *peer_ip) {
+    if (peer_ip && peer_ip[0] && !str_equal(peer_ip, g_srv_last_ip)) {
+        str_copy(g_srv_last_ip, peer_ip, sizeof(g_srv_last_ip));
+        fotos_save_stat_file();
+    }
+    char req[1024];
+    long n = fotos_read_fd(cfd, req, (uint32_t)(sizeof(req) - 1));
+    if (n <= 4) return;
+    req[n] = 0;
+
+    if (!fotos_starts_with(req, "GET ")) {
+        fotos_send_hdr(cfd, "405 Method Not Allowed", "text/plain", 3, NULL);
+        fotos_sock_send(cfd, "405", 3);
+        return;
+    }
+    char raw_uri[512];
+    int ui = 0;
+    for (int i = 4; i < (int)n && req[i] != ' ' && req[i] != '\r' && req[i] != '\n' && ui + 1 < (int)sizeof(raw_uri); i++) {
+        raw_uri[ui++] = req[i];
+    }
+    raw_uri[ui] = 0;
+
+    char *qmark = NULL;
+    for (int i = 0; raw_uri[i]; i++) if (raw_uri[i] == '?') { qmark = raw_uri + i; *qmark++ = 0; break; }
+
+    char uri[512];
+    fotos_url_decode(raw_uri, uri, sizeof(uri));
+
+    if (str_equal(uri, "/") || str_equal(uri, "/index.html")) {
+        fotos_send_hdr(cfd, "200 OK", "text/html; charset=utf-8", FOTOS_HTML_LEN, "Cache-Control: no-cache");
+        fotos_sock_send(cfd, FOTOS_HTML_DATA, FOTOS_HTML_LEN);
+    } else if (str_equal(uri, "/api/info")) {
+        fotos_handle_info(cfd);
+    } else if (str_equal(uri, "/api/photos")) {
+        fotos_handle_photos(cfd);
+    } else if (fotos_starts_with(uri, "/api/thumb/")) {
+        fotos_handle_thumb(cfd, uri + 11);
+    } else if (fotos_starts_with(uri, "/api/exif/")) {
+        fotos_handle_exif(cfd, uri + 10);
+    } else if (fotos_starts_with(uri, "/api/file/")) {
+        int as_dl = (qmark && fotos_starts_with(qmark, "dl=1"));
+        fotos_handle_file(cfd, uri + 10, as_dl, 1);
+    } else if (str_equal(uri, "/api/zip") && qmark && fotos_starts_with(qmark, "f=")) {
+        fotos_handle_zip(cfd, qmark + 2);
+    } else if (fotos_starts_with(uri, "/DCIM/")) {
+        fotos_handle_file(cfd, uri + 6, 0, 1);
+    } else {
+        fotos_send_hdr(cfd, "404 Not Found", "text/plain", 9, NULL);
+        fotos_sock_send(cfd, "Not Found", 9);
+    }
+}
+
+static void fotos_fmt_ipv4(const uint8_t ip[4], char *out, int cap) {
+    out[0] = 0;
+    for (int i = 0; i < 4; i++) {
+        char nb[8];
+        if (i > 0) str_cat(out, ".", cap);
+        fotos_u32_str(ip[i], nb);
+        str_cat(out, nb, cap);
+    }
+}
+
+static void fotos_server_loop(uint16_t port) {
+#ifdef HOST_PREVIEW
+    int lfd = socket(AF_INET, SOCK_STREAM, 0);
+    if (lfd < 0) return;
+    int one = 1;
+    setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    struct sockaddr_in sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons(port);
+    sa.sin_addr.s_addr = INADDR_ANY;
+    if (bind(lfd, (struct sockaddr *)&sa, sizeof(sa)) < 0 || listen(lfd, 16) < 0) {
+        close(lfd);
+        return;
+    }
+    fotos_save_stat_file();
+    for (;;) {
+        struct sockaddr_in ca;
+        socklen_t clen = sizeof(ca);
+        int cfd = accept(lfd, (struct sockaddr *)&ca, &clen);
+        if (cfd < 0) continue;
+        struct timeval tv = { 5, 0 };
+        setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        struct timeval stv = { 15, 0 };
+        setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &stv, sizeof(stv));
+        char pip[24];
+        fotos_fmt_ipv4((const uint8_t *)&ca.sin_addr.s_addr, pip, sizeof(pip));
+        fotos_handle_client(cfd, pip);
+        close(cfd);
+    }
+#else
+    struct { uint16_t family; uint16_t port; uint32_t addr; uint8_t pad[8]; } sa;
+    long lfd = -1;
+    for (int tries = 0; tries < 30; tries++) {
+        lfd = sc3(SYS_SOCKET, 2 /* AF_INET */, SOCK_STREAM, 0);
+        if (lfd < 0) { msleep(1000); continue; }
+        int one = 1;
+        {
+            register long r7 __asm__("r7") = 294;
+            register long r0 __asm__("r0") = lfd;
+            register long r1 __asm__("r1") = 1; /* SOL_SOCKET */
+            register long r2 __asm__("r2") = 2; /* SO_REUSEADDR */
+            register long r3 __asm__("r3") = (long)&one;
+            register long r4 __asm__("r4") = 4;
+            __asm__ volatile("svc #0" : "+r"(r0) : "r"(r1),"r"(r2),"r"(r3),"r"(r4),"r"(r7) : "memory");
+        }
+        memset(&sa, 0, sizeof(sa));
+        sa.family = 2; /* AF_INET */
+        sa.port = (uint16_t)(((port & 0xFFu) << 8) | (port >> 8));
+        sa.addr = 0;   /* INADDR_ANY */
+        if (sc3(SYS_BIND, lfd, (long)&sa, 16) == 0 && sc2(SYS_LISTEN, lfd, 16) == 0) break;
+        sc1(SYS_CLOSE, lfd);
+        lfd = -1;
+        msleep(1000);
+    }
+    if (lfd < 0) return;
+    fotos_save_stat_file();
+    for (;;) {
+        /* Reap any completed download helper children */
+        while (sc4(SYS_WAIT4, -1, 0, 1 /* WNOHANG */, 0) > 0) {}
+        uint8_t ca[16];
+        uint32_t clen = 16;
+        long cfd = sc3(SYS_ACCEPT, lfd, (long)ca, (long)&clen);
+        if (cfd < 0) { msleep(20); continue; }
+        struct { long sec, usec; } rtv = { 4, 0 }, stv = { 20, 0 };
+        {
+            register long r7 __asm__("r7") = 294;
+            register long r0 __asm__("r0") = cfd;
+            register long r1 __asm__("r1") = 1;
+            register long r2 __asm__("r2") = 20;
+            register long r3 __asm__("r3") = (long)&rtv;
+            register long r4 __asm__("r4") = 8;
+            __asm__ volatile("svc #0" : "+r"(r0) : "r"(r1),"r"(r2),"r"(r3),"r"(r4),"r"(r7) : "memory");
+        }
+        {
+            register long r7 __asm__("r7") = 294;
+            register long r0 __asm__("r0") = cfd;
+            register long r1 __asm__("r1") = 1;
+            register long r2 __asm__("r2") = 21;
+            register long r3 __asm__("r3") = (long)&stv;
+            register long r4 __asm__("r4") = 8;
+            __asm__ volatile("svc #0" : "+r"(r0) : "r"(r1),"r"(r2),"r"(r3),"r"(r4),"r"(r7) : "memory");
+        }
+        char pip[24];
+        fotos_fmt_ipv4(ca + 4, pip, sizeof(pip));
+        fotos_handle_client((int)cfd, pip);
+        sc1(SYS_CLOSE, cfd);
+    }
+#endif
+}
+
+static long fotos_start_server(int xfd) {
+#ifdef HOST_PREVIEW
+    (void)xfd;
+    return 0;
+#else
+    fotos_write_cam_meta();
+    long pid = sc0(SYS_FORK);
+    if (pid == 0) {
+        if (xfd >= 0) sc1(SYS_CLOSE, xfd);
+        sc3(SYS_SETPRIORITY, 0, 0, 10); /* Always yield CPU to camera UI & shutter */
+        fotos_server_loop(80u);
+        sc1(SYS_EXIT, 0);
+    }
+    return pid;
+#endif
+}
+
+#endif
