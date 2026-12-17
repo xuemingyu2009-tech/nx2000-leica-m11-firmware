@@ -374,23 +374,23 @@ struct GalleryHomeView: View {
                         Button {
                             viewingLocalIdx = idx
                         } label: {
-                            ZStack(alignment: .bottomLeading) {
-                                LocalThumbnailImage(fileURL: sync.localFileURL(for: photo))
-                                    .aspectRatio(1, contentMode: .fill)
-                                    .frame(minHeight: 118)
-                                    .clipped()
-                                HStack(spacing: 4) {
-                                    if photo.roll > 0 {
-                                        badgePill("R\(String(format: "%02d", photo.roll))", color: .orange)
+                            Color.clear
+                                .aspectRatio(1, contentMode: .fit)
+                                .overlay(LocalThumbnailImage(fileURL: sync.localFileURL(for: photo)))
+                                .clipped()
+                                .overlay(alignment: .bottomLeading) {
+                                    HStack(spacing: 4) {
+                                        if photo.roll > 0 {
+                                            badgePill("R\(String(format: "%02d", photo.roll))", color: .orange)
+                                        }
+                                        if photo.isFavorite {
+                                            Image(systemName: "star.fill")
+                                                .font(.system(size: 9))
+                                                .foregroundColor(.yellow)
+                                        }
                                     }
-                                    if photo.isFavorite {
-                                        Image(systemName: "star.fill")
-                                            .font(.system(size: 9))
-                                            .foregroundColor(.yellow)
-                                    }
+                                    .padding(5)
                                 }
-                                .padding(5)
-                            }
                         }
                     }
                 }
@@ -413,41 +413,40 @@ struct GalleryHomeView: View {
                                 viewingRemotePhoto = photo
                             }
                         } label: {
-                            ZStack {
-                                CachedRemoteImage(url: sync.client.thumbnailURL(for: photo.id))
-                                    .aspectRatio(1, contentMode: .fill)
-                                    .frame(minHeight: 118)
-                                    .clipped()
-                                    .opacity(isSel ? 0.72 : 1.0)
-
-                                VStack {
-                                    HStack {
-                                        Spacer()
-                                        if isSelecting {
-                                            Image(systemName: isSel ? "checkmark.circle.fill" : "circle")
-                                                .font(.system(size: 20))
-                                                .foregroundColor(isSel ? .leicaRed : .white)
-                                                .padding(6)
-                                        } else if downloaded {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .font(.system(size: 14))
-                                                .foregroundColor(.green)
-                                                .padding(5)
-                                        }
-                                    }
-                                    Spacer()
-                                    HStack(spacing: 4) {
-                                        if photo.roll > 0 {
-                                            badgePill("R\(String(format: "%02d", photo.roll))", color: .orange)
-                                        }
-                                        if photo.hasRaw {
-                                            badgePill("RAW", color: Color(hex: "9CC4FF"))
+                            Color.clear
+                                .aspectRatio(1, contentMode: .fit)
+                                .overlay(CachedRemoteImage(url: sync.client.thumbnailURL(for: photo.id)))
+                                .clipped()
+                                .opacity(isSel ? 0.72 : 1.0)
+                                .overlay {
+                                    VStack {
+                                        HStack {
+                                            Spacer()
+                                            if isSelecting {
+                                                Image(systemName: isSel ? "checkmark.circle.fill" : "circle")
+                                                    .font(.system(size: 20))
+                                                    .foregroundColor(isSel ? .leicaRed : .white)
+                                                    .padding(6)
+                                            } else if downloaded {
+                                                Image(systemName: "checkmark.circle.fill")
+                                                    .font(.system(size: 14))
+                                                    .foregroundColor(.green)
+                                                    .padding(5)
+                                            }
                                         }
                                         Spacer()
+                                        HStack(spacing: 4) {
+                                            if photo.roll > 0 {
+                                                badgePill("R\(String(format: "%02d", photo.roll))", color: .orange)
+                                            }
+                                            if photo.hasRaw {
+                                                badgePill("RAW", color: Color(hex: "9CC4FF"))
+                                            }
+                                            Spacer()
+                                        }
+                                        .padding(5)
                                     }
-                                    .padding(5)
                                 }
-                            }
                         }
                     }
                 }
@@ -477,9 +476,9 @@ struct GalleryHomeView: View {
                     LazyVGrid(columns: gridCols, spacing: 2) {
                         ForEach(rollPhotos) { photo in
                             Button { viewingRemotePhoto = photo } label: {
-                                CachedRemoteImage(url: sync.client.thumbnailURL(for: photo.id))
-                                    .aspectRatio(1, contentMode: .fill)
-                                    .frame(minHeight: 118)
+                                Color.clear
+                                    .aspectRatio(1, contentMode: .fit)
+                                    .overlay(CachedRemoteImage(url: sync.client.thumbnailURL(for: photo.id)))
                                     .clipped()
                             }
                         }

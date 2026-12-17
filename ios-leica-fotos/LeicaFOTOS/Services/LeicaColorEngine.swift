@@ -9,21 +9,48 @@ import ImageIO
 final class LeicaColorEngine {
     static let shared = LeicaColorEngine()
     private let context = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: true])
+    private let renderLock = NSLock()
 
-    func renderPreview(image: UIImage, adjustments: ColorAdjustments, maxEdge: CGFloat = 1280) -> UIImage {
-        let src = downscaleIfNeeded(image, maxEdge: maxEdge)
-        guard let baseCI = CIImage(image: src) else { return src }
-        let outCI = applyPipeline(to: baseCI, adjustments: adjustments)
-        guard let cg = context.createCGImage(outCI, from: baseCI.extent) else { return src }
-        return UIImage(cgImage: cg, scale: src.scale, orientation: src.imageOrientation)
+    private func createCGImageLocked(_ ci: CIImage, from rect: CGRect) -> CGImage? {
+        renderLock.lock()
+        defer { renderLock.unlock() }
+        return context.createCGImage(ci, from: rect)
     }
 
-    func renderPresetThumbnail(image: UIImage, preset: LeicaLookPreset, size: CGFloat = 140) -> UIImage {
+    func renderPreview(image: UIImage, adjustments: ColorAdjustments, maxEdge: CGFloat = 1280) -> UIImage {
+        guard let baseCI = makeScaledCIImage(from: image, maxEdge: maxEdge) else { return image }
+        let outCI = applyPipeline(to: baseCI, adjustments: adjustments)
+        guard let cg = createCGImageLocked(outCI, from: baseCI.extent) else { return image }
+        return UIImage(cgImage: cg, scale: 1.0, orientation: .up)
+    }
+
+    func renderPresetThumbnail(image: UIImage, preset: LeicaLookPreset, size: CGFloat = 160) -> UIImage {
+        guard let baseCI = makeScaledCIImage(from: image, maxEdge: size) else { return image }
         var adj = ColorAdjustments()
         adj.lookID = preset.id
         adj.lookIntensity = 1.0
-        adj.grain = preset.defaultGrain * 0.5
-        return renderPreview(image: image, adjustments: adj, maxEdge: size)
+        adj.grain = preset.defaultGrain * 0.45
+        let outCI = applyPipeline(to: baseCI, adjustments: adj)
+        guard let cg = createCGImageLocked(outCI, from: baseCI.extent) else { return image }
+        return UIImage(cgImage: cg, scale: 1.0, orientation: .up)
+    }
+
+    /// Fast single-downscale batch thumbnail generator for all Leica Looks (100% thread-safe CoreImage)
+    func renderAllPresetThumbnails(image: UIImage, presets: [LeicaLookPreset], size: CGFloat = 160) -> [String: UIImage] {
+        guard let baseCI = makeScaledCIImage(from: image, maxEdge: size) else { return [:] }
+        var result: [String: UIImage] = [:]
+        result.reserveCapacity(presets.count)
+        for preset in presets {
+            var adj = ColorAdjustments()
+            adj.lookID = preset.id
+            adj.lookIntensity = 1.0
+            adj.grain = preset.defaultGrain * 0.45
+            let outCI = applyPipeline(to: baseCI, adjustments: adj)
+            if let cg = createCGImageLocked(outCI, from: baseCI.extent) {
+                result[preset.id] = UIImage(cgImage: cg, scale: 1.0, orientation: .up)
+            }
+        }
+        return result
     }
 
     /// Exports full-resolution JPEG preserving original EXIF, M-Mount Lens, and GPS metadata!
@@ -34,7 +61,7 @@ final class LeicaColorEngine {
             return nil
         }
         let outCI = applyPipeline(to: baseCI, adjustments: adjustments)
-        guard let cgOut = context.createCGImage(outCI, from: baseCI.extent) else { return nil }
+        guard let cgOut = createCGImageLocked(outCI, from: baseCI.extent) else { return nil }
 
         let outData = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(outData, "public.jpeg" as CFString, 1, nil) else {
@@ -48,15 +75,38 @@ final class LeicaColorEngine {
         return outData as Data
     }
 
-    private func downscaleIfNeeded(_ img: UIImage, maxEdge: CGFloat) -> UIImage {
-        let longest = max(img.size.width, img.size.height)
-        guard longest > maxEdge else { return img }
+    /// Pure CoreImage thread-safe orientation + Lanczos downscale (avoids UIKit graphics contexts off main thread)
+    private func makeScaledCIImage(from img: UIImage, maxEdge: CGFloat) -> CIImage? {
+        guard let rawCI = img.ciImage ?? img.cgImage.map({ CIImage(cgImage: $0) }) ?? CIImage(image: img) else {
+            return nil
+        }
+        let oriented = rawCI.oriented(forExifOrientation: exifOrientation(from: img.imageOrientation))
+        let w = oriented.extent.width
+        let h = oriented.extent.height
+        let longest = max(w, h)
+        guard longest > maxEdge, longest > 1 else {
+            return oriented.transformed(by: CGAffineTransform(translationX: -oriented.extent.origin.x, y: -oriented.extent.origin.y))
+        }
         let scale = maxEdge / longest
-        let newSize = CGSize(width: round(img.size.width * scale), height: round(img.size.height * scale))
-        let fmt = UIGraphicsImageRendererFormat()
-        fmt.scale = 1.0
-        return UIGraphicsImageRenderer(size: newSize, format: fmt).image { _ in
-            img.draw(in: CGRect(origin: .zero, size: newSize))
+        let lanczos = CIFilter.lanczosScaleTransform()
+        lanczos.inputImage = oriented
+        lanczos.scale = Float(scale)
+        lanczos.aspectRatio = 1.0
+        let scaled = lanczos.outputImage ?? oriented.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        return scaled.transformed(by: CGAffineTransform(translationX: -scaled.extent.origin.x, y: -scaled.extent.origin.y))
+    }
+
+    private func exifOrientation(from orientation: UIImage.Orientation) -> Int32 {
+        switch orientation {
+        case .up: return 1
+        case .down: return 3
+        case .left: return 8
+        case .right: return 6
+        case .upMirrored: return 2
+        case .downMirrored: return 4
+        case .leftMirrored: return 5
+        case .rightMirrored: return 7
+        @unknown default: return 1
         }
     }
 
