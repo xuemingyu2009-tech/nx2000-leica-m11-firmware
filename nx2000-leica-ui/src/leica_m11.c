@@ -5689,6 +5689,7 @@ void arm_main(void) {
     uint32_t post_shot_guard_until = 0, post_shot_next_raise = 0;
     int shot_in_film_page = 0;
     int shutter_held = 0;
+    int fotos_pause_armed = 0;
     int ev_worker_active = 0;
     uint32_t commit_due = 0, diag_due = 0;
     uint32_t started = monotonic_ms();
@@ -6185,6 +6186,16 @@ void arm_main(void) {
                 while (sc3(SYS_READ, pfds[k].fd, (long)&iev, 16) == 16) {
                     if (iev.type != 1u) continue;
                     uint16_t code = iev.code;
+                    if (ev_role_code[k] == INPUT_CAMERA_KEYS && code == 116) {
+                        /* Zero-fork/zero-kill SD & HTTP pause shield during NX2000 power-off (auto-expires in 12s) */
+                        fotos_set_pause_sec(12u);
+                        fotos_pause_armed = 1;
+                        continue;
+                    }
+                    if (fotos_pause_armed) {
+                        fotos_clear_pause();
+                        fotos_pause_armed = 0;
+                    }
                     if (ev_role_code[k] == INPUT_CAMERA_KEYS && (code == 177 || code == 178) && iev.value == 1) {
                         jog_dir += (code == 177) ? 1 : -1;
                         continue;
@@ -6455,6 +6466,10 @@ void arm_main(void) {
                 continue;
             }
             if (etype != 4 && etype != 5 && etype != 6) continue;
+            if (etype == 4 && fotos_pause_armed) {
+                fotos_clear_pause();
+                fotos_pause_armed = 0;
+            }
             int16_t rx = *(int16_t *)(ev + 20);
             int16_t ry = *(int16_t *)(ev + 22);
             int lx = (int)ry;

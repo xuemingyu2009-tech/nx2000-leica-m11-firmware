@@ -22,7 +22,7 @@
 #define FOTOS_CAM_PATH       "/tmp/m11_fotos_cam"
 #define FOTOS_GATE_PATH      "/tmp/m11_fotos_gate"
 #define FOTOS_FILM_SKIP_PATH "/tmp/m11_film_skip.txt"
-#define FOTOS_PID_PATH       "/tmp/m11_fotosd.pid"
+#define FOTOS_PAUSE_PATH     "/tmp/m11_fotos_pause"
 #define FOTOS_THMB_TMP_PATH  "/tmp/m11_thmb.tmp"
 #define FOTOS_MAX_ITEMS      131072
 #define FOTOS_INIT_ITEMS     4096
@@ -57,6 +57,30 @@ static FotosStat g_fotos_stat;
 /* ============================================================================
  * 1. Camera-Side Live Telemetry & PAGE_FOTOS QR UI (800x480 Leica M11-P Style)
  * ============================================================================ */
+
+static void fotos_set_pause_sec(uint32_t dur_sec) {
+#ifndef HOST_PREVIEW
+    struct { uint32_t sec, nsec; } ts = {0, 0};
+    sc2(SYS_CLOCK_GETTIME, 1, (long)&ts); /* CLOCK_MONOTONIC */
+    uint32_t until = ts.sec + dur_sec;
+    char buf[20];
+    int_to_str((int)until, buf);
+    str_cat(buf, "\n", sizeof(buf));
+    long fd = sc3(SYS_OPEN, (long)FOTOS_PAUSE_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) {
+        write_all((int)fd, buf, (uint32_t)str_len(buf));
+        sc1(SYS_CLOSE, fd);
+    }
+#else
+    (void)dur_sec;
+#endif
+}
+
+static void fotos_clear_pause(void) {
+#ifndef HOST_PREVIEW
+    sc1(SYS_UNLINK, (long)FOTOS_PAUSE_PATH);
+#endif
+}
 
 static void fotos_write_film_gate(int hold_inc, int dev_roll) {
 #ifndef HOST_PREVIEW
@@ -1576,6 +1600,27 @@ static void fotos_handle_photos(int cfd, const char *qmark) {
     fotos_release_arena();
 }
 
+static int fotos_is_paused(void) {
+#ifdef HOST_PREVIEW
+    return 0;
+#else
+    long fd = sc3(SYS_OPEN, (long)FOTOS_PAUSE_PATH, O_RDONLY, 0);
+    if (fd < 0) return 0;
+    char buf[24];
+    long n = sc3(SYS_READ, fd, (long)buf, (long)(sizeof(buf) - 1));
+    sc1(SYS_CLOSE, fd);
+    if (n <= 0) return 0;
+    buf[n] = 0;
+    uint32_t until = 0u;
+    for (int i = 0; buf[i] >= '0' && buf[i] <= '9' && i < 10; i++) until = until * 10u + (uint32_t)(buf[i] - '0');
+    struct { uint32_t sec, nsec; } ts = {0, 0};
+    sc2(SYS_CLOCK_GETTIME, 1, (long)&ts); /* CLOCK_MONOTONIC */
+    if (until > ts.sec && (until - ts.sec) <= 30u) return 1;
+    sc1(SYS_UNLINK, (long)FOTOS_PAUSE_PATH);
+    return 0;
+#endif
+}
+
 /* Stream full file (with optional download Content-Disposition) */
 static void fotos_handle_file(int cfd, const char *rel, int as_dl, int track_stat) {
     if (!fotos_safe_rel(rel)) {
@@ -1609,6 +1654,7 @@ static void fotos_handle_file(int cfd, const char *rel, int as_dl, int track_sta
     fotos_send_hdr(cfd, "200 OK", ctype, fsz, extra);
     uint32_t sent = 0;
     while (sent < fsz) {
+        if (fotos_is_paused()) break;
         long n = fotos_read_fd(fd, g_f_iobuf, 32768u);
         if (n <= 0) break;
         if (fotos_sock_send(cfd, g_f_iobuf, (uint32_t)n) < 0) break;
@@ -1700,9 +1746,9 @@ static void fotos_handle_thumb(int cfd, const char *rel) {
                     uint8_t *rgb = (uint8_t *)rgb_addr;
                     if (read_all(sfd, jbuf, fsz) == 0) {
                         int dw = 0, dh = 0;
-                        if (jdec_decode_quarter(jbuf, fsz, rgb, (int)rgb_cap, &dw, &dh) == 0 && dw > 0 && dh > 0) {
+                        if (!fotos_is_paused() && jdec_decode_quarter(jbuf, fsz, rgb, (int)rgb_cap, &dw, &dh) == 0 && dw > 0 && dh > 0) {
                             while (dw > 420 && dh > 280) mfilm_downscale_half_rgb(rgb, &dw, &dh);
-                            if (jenc_write_rgb_jpeg(FOTOS_THMB_TMP_PATH, rgb, dw, dh, 78) == 0) {
+                            if (!fotos_is_paused() && jenc_write_rgb_jpeg(FOTOS_THMB_TMP_PATH, rgb, dw, dh, 78) == 0) {
                                 int tfd = fotos_open_ro(FOTOS_THMB_TMP_PATH);
                                 if (tfd >= 0) {
                                     uint32_t tsz = fotos_file_size(tfd);
@@ -2015,6 +2061,7 @@ static void fotos_handle_zip(int cfd, const char *query_f) {
         if (fd < 0) return;
         uint32_t sent = 0;
         while (sent < items[i].size) {
+            if (fotos_is_paused()) { fotos_close_fd(fd); return; }
             long n = fotos_read_fd(fd, g_f_iobuf, 32768u);
             if (n <= 0) break;
             if (fotos_sock_send(cfd, g_f_iobuf, (uint32_t)n) < 0) { fotos_close_fd(fd); return; }
@@ -2061,6 +2108,10 @@ static int fotos_starts_with(const char *s, const char *pre) {
 }
 
 static void fotos_handle_client(int cfd, const char *peer_ip) {
+    if (fotos_is_paused()) {
+        fotos_send_hdr(cfd, "503 Service Unavailable", "text/plain", 0, "Cache-Control: no-cache");
+        return;
+    }
     if (peer_ip && peer_ip[0] && !str_equal(peer_ip, g_srv_last_ip)) {
         str_copy(g_srv_last_ip, peer_ip, sizeof(g_srv_last_ip));
         fotos_save_stat_file();
