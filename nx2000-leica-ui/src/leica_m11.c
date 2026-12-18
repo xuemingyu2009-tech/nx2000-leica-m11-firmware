@@ -5763,7 +5763,8 @@ void arm_main(void) {
                     if (shot_worker > 0) { sc2(SYS_KILL, shot_worker, 15); sc4(SYS_WAIT4, shot_worker, 0, 0, 0); shot_worker = 0; }
                     if (mf_worker > 0) { sc2(SYS_KILL, mf_worker, 15); sc4(SYS_WAIT4, mf_worker, 0, 0, 0); mf_worker = 0; }
 
-                    /* Stop leica_fotosd/inetd/udhcpd/hostapd & unload ath6kl_sdio/cfg80211 cleanly */
+                    /* Cleanly stop leica_fotosd/inetd/udhcpd/hostapd & down wlan0 WITHOUT rmmod ath6kl_sdio!
+                     * (Samsung's own wlan.sh remove() keeps ath6kl_sdio loaded because SDIO re-insmod fails after S3!) */
                     {
                         long spid = sc0(SYS_FORK);
                         if (spid == 0) {
@@ -5771,8 +5772,10 @@ void arm_main(void) {
                             close_inherited_hw_fds();
                             const char *cmd =
                                 "killall -SIGTERM leica_fotosd inetd udhcpd hostapd 2>/dev/null; "
-                                "rm -f /tmp/m11_thmb.tmp /tmp/m11_fotos_pause; "
-                                "timeout -t 4 /usr/bin/wlan.sh stop_softap >/dev/null 2>&1; "
+                                "usleep 200000; "
+                                "killall -SIGKILL leica_fotosd hostapd udhcpd inetd 2>/dev/null; "
+                                "rm -f /var/run/hostapd.pid /var/run/udhcpd.pid /tmp/m11_thmb.tmp /tmp/m11_fotos_pause; "
+                                "ifconfig wlan0 0 down 2>/dev/null; "
                                 "sync; exit 0";
                             const char *argv[4] = { "/bin/sh", "-c", cmd, NULL };
                             const char *envp[2] = { "PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL };

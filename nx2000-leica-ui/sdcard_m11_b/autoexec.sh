@@ -72,12 +72,16 @@ printf '%s\n' '[wifi] starting NX2000-ESP32 hotspot' > "$wifi_log"
             printf '%s\n' 'FAILED' > "$wifi_state"
             echo "[wifi] MultiNX startup failed (exit $result)"
         fi
-        [ "$mode" != "resume" ] && cp "$wifi_log" "$card_log" 2>/dev/null || :
+        if [ "$mode" != "resume" ] || [ "$result" -ne 0 ]; then
+            cp "$wifi_log" "$card_log" 2>/dev/null || :
+        fi
         exit "$result"
     }
     trap report_result EXIT
 
+    [ "$mode" = "resume" ] && sleep 1
     killall -SIGTERM leica_fotosd inetd udhcpd hostapd 2>/dev/null || :
+    rm -f /var/run/hostapd.pid /var/run/udhcpd.pid 2>/dev/null || :
 
     cat > /tmp/hostapd.conf <<'EOF'
 interface=wlan0
@@ -104,14 +108,20 @@ option router 192.168.0.1
 EOF
 
     : > /tmp/nx2000-ap.leases
-    echo "[wifi] starting access point"
+    echo "[wifi] starting access point ($mode)"
     rfkill unblock wlan || :
+    if [ "$mode" = "resume" ] && ! ifconfig wlan0 >/dev/null 2>&1; then
+        rfkill block wlan || :
+        usleep 250000 || :
+        rfkill unblock wlan || :
+    fi
     timeout -t 25 /usr/bin/wlan.sh start_softap 00 0x406a
     ifconfig wlan0 192.168.0.1 netmask 255.255.255.0 up
     echo "[wifi] starting DHCP"
     /usr/sbin/udhcpd /tmp/dhcpd.conf
-    [ -f /var/run/hostapd.pid ] && kill -0 "$(cat /var/run/hostapd.pid)"
-    [ -f /var/run/udhcpd.pid ] && kill -0 "$(cat /var/run/udhcpd.pid)" || :
+    usleep 200000 || :
+    pidof hostapd >/dev/null 2>&1
+    pidof udhcpd >/dev/null 2>&1 || :
 
     # MultiNX uses the NX2000 BusyBox inetd Telnet shell and HTTP photo listing.
     mkdir -p /dev/pts
