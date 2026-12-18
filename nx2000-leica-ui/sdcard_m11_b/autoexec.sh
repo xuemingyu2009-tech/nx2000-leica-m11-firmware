@@ -20,7 +20,6 @@ card_log=/mnt/mmc/M11-WIFI.TXT
 # Stage standalone Leica FOTOS HTTP daemon to /tmp BEFORE backgrounding so /mnt/mmc stays 100% unpinned!
 FOTOSD_SD="/mnt/mmc/leica_fotosd"
 FOTOSD_TMP="/tmp/leica_fotosd"
-rm -rf /tmp/m11_thmb /tmp/m11_thmb.tmp /tmp/m11_fotosd.pid 2>/dev/null
 if [ -f "$FOTOSD_SD" ]; then
     cp "$FOTOSD_SD" "$FOTOSD_TMP" 2>>"$LOG"
     chmod 755 "$FOTOSD_TMP" 2>>"$LOG"

@@ -33,7 +33,6 @@ typedef unsigned long      size_t;
 #define SYS_UNLINK        10
 #define SYS_CHDIR         12
 #define SYS_LSEEK         19
-#define SYS_GETPID        20
 #define SYS_RENAME        38
 #define SYS_MKDIR         39
 #define SYS_DUP2          63
@@ -218,6 +217,11 @@ static void str_cat(char *dst, const char *src, int cap) {
 static int str_equal(const char *a, const char *b) {
     while (*a && *b) { if (*a != *b) return 0; a++; b++; }
     return *a == *b;
+}
+
+static int str_cmp(const char *a, const char *b) {
+    while (*a && *b && *a == *b) { a++; b++; }
+    return (int)(uint8_t)*a - (int)(uint8_t)*b;
 }
 
 static void int_to_str(int v, char *out) {
@@ -411,17 +415,6 @@ void fotosd_main(void) {
         if (dn > 2) sc1(SYS_CLOSE, dn);
     }
     sc3(SYS_SETPRIORITY, 0, 0, 10); /* Always yield CPU to camera UI & shutter */
-    sc1(SYS_UNLINK, (long)FOTOS_THMB_TMP_PATH);
-    {
-        char pbuf[20];
-        int_to_str((int)sc0(SYS_GETPID), pbuf);
-        str_cat(pbuf, "\n", sizeof(pbuf));
-        long pfd = sc3(SYS_OPEN, (long)FOTOS_PID_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (pfd >= 0) {
-            write_all((int)pfd, pbuf, (uint32_t)str_len(pbuf));
-            sc1(SYS_CLOSE, pfd);
-        }
-    }
     film_custom_looks_load();
     fotos_server_loop(80u);
     sc1(SYS_EXIT, 0);

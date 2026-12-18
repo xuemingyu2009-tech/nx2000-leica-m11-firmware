@@ -5508,48 +5508,9 @@ static long start_darkroom_worker(int xfd, int stock_idx, int roll_num, int *out
     else { sc1(SYS_CLOSE, pipefd[0]); g_dr.status = DR_ERROR; }
     return pid;
 }
-
-/* Pause standalone leica_fotosd instantaneously on physical KEY_POWER so NX2000 shuts down / suspends
- * with ZERO active HTTP sockets, ZERO open /mnt/mmc fds, and ZERO daemon RAM; auto-relaunch on wake! */
-static long fotosd_read_pid(void) {
-    long fd = sc3(SYS_OPEN, (long)FOTOS_PID_PATH, O_RDONLY, 0);
-    if (fd < 0) return 0;
-    char buf[24];
-    long n = sc3(SYS_READ, fd, (long)buf, (long)(sizeof(buf) - 1));
-    sc1(SYS_CLOSE, fd);
-    if (n <= 0) return 0;
-    buf[n] = 0;
-    long pid = 0;
-    for (int i = 0; buf[i] >= '0' && buf[i] <= '9'; i++) pid = pid * 10 + (buf[i] - '0');
-    return pid;
-}
-
-static void fotosd_stop_now(void) {
-    long pid = fotosd_read_pid();
-    if (pid > 1) sc2(SYS_KILL, pid, 15 /* SIGTERM */);
-    sc1(SYS_UNLINK, (long)FOTOS_PID_PATH);
-    sc1(SYS_UNLINK, (long)FOTOS_THMB_TMP_PATH);
-}
-
-static long fotosd_launch_async(int xfd) {
-    long cur = fotosd_read_pid();
-    if (cur > 1 && sc2(SYS_KILL, cur, 0) == 0) return 0; /* Already alive */
-    long pid = sc0(SYS_FORK);
-    if (pid == 0) {
-        sc1(SYS_CLOSE, xfd);
-        close_inherited_hw_fds();
-        const char *argv[2] = { "/tmp/leica_fotosd", NULL };
-        const char *envp[2] = { "PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL };
-        sc3(SYS_EXECVE, (long)"/tmp/leica_fotosd", (long)argv, (long)envp);
-        sc1(SYS_EXIT, 127);
-    }
-    return pid;
-}
 #else
 static void scan_film_rolls(void) {}
 static void open_roll_viewer(int arch_idx) { (void)arch_idx; }
-static void fotosd_stop_now(void) {}
-static long fotosd_launch_async(int xfd) { (void)xfd; return 0; }
 static uint32_t mt_isqrt(uint32_t n) {
     uint32_t x = n, y = (x + 1u) >> 1;
     while (y < x) { x = y; y = (x + udiv32(n, x, NULL)) >> 1; }
@@ -5718,8 +5679,6 @@ void arm_main(void) {
     CamState state_baseline = st;
     long shot_worker = 0;
     long mf_worker = 0;
-    long fotosd_launcher = 0;
-    uint32_t fotosd_restart_at = 0;
     long exif_worker = 0;
     int exif_fd = -1;
     uint32_t exif_stamp_due = 0;
@@ -5750,7 +5709,6 @@ void arm_main(void) {
         if ((int32_t)(slept - last_suspend) > 1500) {
             log_msg("[m11] resumed; refreshing existing window\n");
             refresh_at = now;
-            fotosd_restart_at = now + 2000u;
         }
         last_suspend = slept;
         /* Continuous top-lock + hardware CopyArea repaint during S1/S2 shot window so moving LiveView NEVER peeks through VIEW_FULL */
@@ -5776,14 +5734,6 @@ void arm_main(void) {
         }
         if (mf_worker > 0 && sc4(SYS_WAIT4, mf_worker, 0, 1, 0) == mf_worker) {
             mf_worker = 0;
-        }
-        if (fotosd_launcher > 0 && sc4(SYS_WAIT4, fotosd_launcher, 0, 1, 0) == fotosd_launcher) {
-            fotosd_launcher = 0;
-        }
-        if (fotosd_restart_at && !fotosd_launcher && darkroom_worker <= 0 &&
-            (int32_t)(now - fotosd_restart_at) >= 0) {
-            fotosd_restart_at = 0;
-            fotosd_launcher = fotosd_launch_async(x.fd);
         }
         if (exif_worker > 0 && sc4(SYS_WAIT4, exif_worker, 0, 1, 0) == exif_worker) {
             if (exif_fd >= 0) {
@@ -6235,13 +6185,6 @@ void arm_main(void) {
                 while (sc3(SYS_READ, pfds[k].fd, (long)&iev, 16) == 16) {
                     if (iev.type != 1u) continue;
                     uint16_t code = iev.code;
-                    if (ev_role_code[k] == INPUT_CAMERA_KEYS && code == 116) {
-                        /* Physical Power Switch: immediately halt leica_fotosd (0 sockets, 0 /mnt/mmc fds, 0 RAM)
-                         * without touching X11/EVIOCGRAB/prefman so NX2000 shutdown & resume work 100%! */
-                        fotosd_stop_now();
-                        fotosd_restart_at = now + 10000u;
-                        continue;
-                    }
                     if (ev_role_code[k] == INPUT_CAMERA_KEYS && (code == 177 || code == 178) && iev.value == 1) {
                         jog_dir += (code == 177) ? 1 : -1;
                         continue;
