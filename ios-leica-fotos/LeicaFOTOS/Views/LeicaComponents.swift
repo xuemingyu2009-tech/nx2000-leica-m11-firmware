@@ -437,13 +437,45 @@ struct CachedRemoteImage: View {
                 self.image = cached
                 return
             }
-            do {
-                let (data, _) = try await URLSession.shared.data(from: url)
-                if let ui = UIImage(data: data) {
-                    ThumbCache.shared.setObject(ui, forKey: key)
-                    self.image = ui
+            for attempt in 0..<2 {
+                if Task.isCancelled { return }
+                do {
+                    let (data, resp) = try await LeicaCameraClient.mediaSession.data(from: url)
+                    if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
+                        throw URLError(.badServerResponse)
+                    }
+                    let decoded = await Task.detached(priority: .utility) { () -> UIImage? in
+                        guard let ui = UIImage(data: data) else { return nil }
+                        if max(ui.size.width, ui.size.height) > 420 {
+                            return ui.preparingThumbnail(of: CGSize(width: 320, height: 320)) ?? ui
+                        }
+                        return ui
+                    }.value
+                    if let decoded {
+                        ThumbCache.shared.setObject(decoded, forKey: key)
+                        self.image = decoded
+                        return
+                    }
+                } catch {
+                    if attempt == 0 && !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 350_000_000)
+                    }
                 }
-            } catch {}
+            }
+        }
+    }
+}
+
+/// Seamless thumbnail view that reads from local disk when synced, or camera HTTP thumbnail otherwise.
+struct GalleryThumbnailImage: View {
+    @EnvironmentObject var sync: BackgroundSyncManager
+    let photo: LocalPhoto
+
+    var body: some View {
+        if sync.hasLocalFile(for: photo) {
+            LocalThumbnailImage(url: sync.localFileURL(for: photo))
+        } else {
+            CachedRemoteImage(url: sync.client.thumbnailURL(for: photo.id))
         }
     }
 }

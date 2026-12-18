@@ -68,7 +68,9 @@ input{user-select:text;-webkit-user-select:text}
 .dots-ind span{width:11px;height:2.5px;border-radius:2px;background:rgba(255,255,255,0.24)}
 .dots-ind span.on{background:#fff}
 
-.gal-title{font-size:27px;font-weight:300;letter-spacing:-.2px;padding:0 16px 14px;margin:0;color:#fff}
+.gal-hdr{display:flex;align-items:baseline;justify-content:space-between;padding:0 16px 14px}
+.gal-title{font-size:27px;font-weight:300;letter-spacing:-.2px;margin:0;color:#fff}
+.gal-cnt{font-size:13px;color:#7e7e84}
 
 /* Edge-to-Edge 3-Col Square Grid */
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;width:100%}
@@ -340,7 +342,10 @@ input{user-select:text;-webkit-user-select:text}
 
     <div class="dots-ind"><span class="on"></span><span></span></div>
 
-    <h1 class="gal-title">我的图库</h1>
+    <div class="gal-hdr">
+      <h1 class="gal-title">我的图库</h1>
+      <span class="gal-cnt" id="homeCnt"></span>
+    </div>
     <div id="homeGrid" class="grid3"></div>
     <div id="homeEmpty" class="empty-box" style="display:none">
       暂无照片<br>连接 Wi-Fi <b>NX2000-ESP32</b> 并打开 <b>http://192.168.0.1</b> 即可自动同步相机照片。
@@ -968,8 +973,8 @@ async function pollCamera(manual){
 
     if(wasOff || !S.initializedPoll || manual){
       const [ph, lk] = await Promise.all([
-        fetchJSON('/api/photos', 6000),
-        fetchJSON('/api/looks', 3000).catch(()=>({slots:[]}))
+        fetchJSON('/api/photos', 15000),
+        fetchJSON('/api/looks', 5000).catch(()=>({slots:[]}))
       ]);
       S.cameraPhotos = ph.photos || [];
       S.slots = lk.slots || [];
@@ -1125,6 +1130,7 @@ function renderHeaderStates(){
 function renderGrids(){
   const homeList = mergedGallery();
   const hg = document.getElementById('homeGrid');
+  document.getElementById('homeCnt').textContent = homeList.length ? (homeList.length + ' 张') : '';
   document.getElementById('homeEmpty').style.display = homeList.length ? 'none' : 'block';
   hg.innerHTML = homeList.map((p,i)=>'<div class="tile" onclick="openDetail(\'home\','+i+')"><img loading="lazy" src="'+thumbURL(p)+'" alt=""></div>').join('');
 

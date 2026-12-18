@@ -176,7 +176,7 @@ struct LookTransferDetailView: View {
     @State private var isInstalling: Bool = false
 
     private var samplePhotos: [LocalPhoto] {
-        Array(sync.localPhotos.prefix(3))
+        Array(sync.allDisplayPhotos.prefix(3))
     }
 
     private var shortTitle: String {
@@ -306,7 +306,7 @@ struct LookTransferDetailView: View {
                             } label: {
                                 Color(hex: "161618")
                                     .frame(width: 64, height: 64)
-                                    .overlay(LocalThumbnailImage(url: sync.localFileURL(for: item)))
+                                    .overlay(GalleryThumbnailImage(photo: item))
                                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -427,10 +427,20 @@ struct LookTransferDetailView: View {
 
     private func loadSplitImages() {
         guard sampleIndex < samplePhotos.count else { return }
-        let url = sync.localFileURL(for: samplePhotos[sampleIndex])
+        let sample = samplePhotos[sampleIndex]
+        let hasLocal = sync.hasLocalFile(for: sample)
+        let localURL = sync.localFileURL(for: sample)
+        let remoteURL = sync.client.fullFileURL(for: sample.id, download: false)
         let p = preset
         Task.detached(priority: .userInitiated) {
-            guard let ui = UIImage(contentsOfFile: url.path) else { return }
+            var ui: UIImage? = nil
+            if hasLocal {
+                ui = UIImage(contentsOfFile: localURL.path)
+            } else if let rurl = remoteURL,
+                      let (data, _) = try? await LeicaCameraClient.mediaSession.data(from: rurl) {
+                ui = UIImage(data: data)
+            }
+            guard let ui else { return }
             let clean = LeicaColorEngine.shared.renderPreview(image: ui, adjustments: ColorAdjustments(), maxEdge: 960)
             var adj = ColorAdjustments()
             adj.lookID = p.id

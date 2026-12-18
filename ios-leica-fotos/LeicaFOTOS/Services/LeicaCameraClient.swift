@@ -7,11 +7,30 @@ final class LeicaCameraClient {
         self.baseURLString = baseURLString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
+    private lazy var infoSession: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 3.5
+        cfg.timeoutIntervalForResource = 6.0
+        cfg.waitsForConnectivity = false
+        return URLSession(configuration: cfg)
+    }()
+
     private lazy var session: URLSession = {
         let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = 4.0
-        cfg.timeoutIntervalForResource = 20.0
+        cfg.timeoutIntervalForRequest = 15.0
+        cfg.timeoutIntervalForResource = 30.0
         cfg.waitsForConnectivity = false
+        return URLSession(configuration: cfg)
+    }()
+
+    /// Shared throttled URLSession for SD thumbnails & previews so single-threaded NX2000 port 80 never drops connections.
+    static let mediaSession: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.httpMaximumConnectionsPerHost = 3
+        cfg.timeoutIntervalForRequest = 20.0
+        cfg.timeoutIntervalForResource = 45.0
+        cfg.waitsForConnectivity = false
+        cfg.urlCache = URLCache(memoryCapacity: 48 * 1024 * 1024, diskCapacity: 150 * 1024 * 1024)
         return URLSession(configuration: cfg)
     }()
 
@@ -33,7 +52,7 @@ final class LeicaCameraClient {
     }
 
     func fetchInfo() async throws -> CameraInfo {
-        let (data, resp) = try await session.data(from: try makeURL("/api/info"))
+        let (data, resp) = try await infoSession.data(from: try makeURL("/api/info"))
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(CameraInfo.self, from: data)
     }

@@ -67,7 +67,7 @@ struct PhotoDetailView: View {
                 // Swipeable Photo Canvas
                 TabView(selection: $currentIndex) {
                     ForEach(Array(photos.enumerated()), id: \.element.id) { idx, item in
-                        ZoomableLocalPhoto(url: sync.localFileURL(for: item), zoomScale: $zoomScale)
+                        ZoomableLocalPhoto(photo: item, zoomScale: $zoomScale)
                             .tag(idx)
                     }
                 }
@@ -96,7 +96,7 @@ struct PhotoDetailView: View {
                                     VStack(spacing: 6) {
                                         Color(hex: "161618")
                                             .frame(width: 48, height: 48)
-                                            .overlay(LocalThumbnailImage(url: sync.localFileURL(for: item)))
+                                            .overlay(GalleryThumbnailImage(photo: item))
                                             .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                                             .opacity(active ? 1.0 : 0.62)
 
@@ -125,10 +125,21 @@ struct PhotoDetailView: View {
                     onEditAdjust: { editorLaunchMode = .adjust },
                     onToggleFavorite: { sync.toggleFavorite(currentPhoto.id) },
                     onShare: {
-                        if let data = try? Data(contentsOf: sync.localFileURL(for: currentPhoto)) {
+                        if sync.hasLocalFile(for: currentPhoto),
+                           let data = try? Data(contentsOf: sync.localFileURL(for: currentPhoto)) {
                             sync.saveDataToApplePhotos(data)
+                            sync.showToast("已保存至系统相册")
+                        } else if let remoteURL = sync.client.fullFileURL(for: currentPhoto.id, download: false) {
+                            sync.showToast("正在从相机下载原图...")
+                            Task {
+                                if let (data, _) = try? await LeicaCameraClient.mediaSession.data(from: remoteURL) {
+                                    sync.saveDataToApplePhotos(data)
+                                    sync.showToast("已保存至系统相册")
+                                } else {
+                                    sync.showToast("下载失败，请检查相机 Wi-Fi")
+                                }
+                            }
                         }
-                        sync.showToast("已保存至系统相册")
                     },
                     onDelete: {
                         sync.deleteLocalPhoto(currentPhoto.id)
@@ -162,7 +173,8 @@ struct PhotoDetailView: View {
 }
 
 private struct ZoomableLocalPhoto: View {
-    let url: URL
+    @EnvironmentObject var sync: BackgroundSyncManager
+    let photo: LocalPhoto
     @Binding var zoomScale: CGFloat
     @State private var fullImage: UIImage? = nil
 
@@ -190,11 +202,24 @@ private struct ZoomableLocalPhoto: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: url) {
-            let p = url.path
-            fullImage = await Task.detached(priority: .userInitiated) {
-                UIImage(contentsOfFile: p)
-            }.value
+        .task(id: photo.id) {
+            if sync.hasLocalFile(for: photo) {
+                let p = sync.localFileURL(for: photo).path
+                fullImage = await Task.detached(priority: .userInitiated) {
+                    UIImage(contentsOfFile: p)
+                }.value
+            } else {
+                // Show cached/fast thumbnail immediately while full-res downloads from camera
+                if let thumbURL = sync.client.thumbnailURL(for: photo.id),
+                   let cached = ThumbCache.shared.object(forKey: thumbURL.absoluteString as NSString) {
+                    fullImage = cached
+                }
+                if let remoteURL = sync.client.fullFileURL(for: photo.id, download: false),
+                   let (data, _) = try? await LeicaCameraClient.mediaSession.data(from: remoteURL),
+                   let ui = await Task.detached(priority: .userInitiated, operation: { UIImage(data: data) }).value {
+                    fullImage = ui
+                }
+            }
         }
     }
 }
@@ -278,7 +303,7 @@ struct LeicaPhotoInfoSheet: View {
             Color.black
                 .frame(height: 112)
                 .overlay(
-                    LocalThumbnailImage(url: sync.localFileURL(for: photo))
+                    GalleryThumbnailImage(photo: photo)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 )
                 .clipped()
@@ -388,10 +413,21 @@ struct LeicaPhotoInfoSheet: View {
                 onEditAdjust: { onEditAdjust?() },
                 onToggleFavorite: { sync.toggleFavorite(photo.id) },
                 onShare: {
-                    if let data = try? Data(contentsOf: sync.localFileURL(for: photo)) {
+                    if sync.hasLocalFile(for: photo),
+                       let data = try? Data(contentsOf: sync.localFileURL(for: photo)) {
                         sync.saveDataToApplePhotos(data)
+                        sync.showToast("已保存至系统相册")
+                    } else if let remoteURL = sync.client.fullFileURL(for: photo.id, download: false) {
+                        sync.showToast("正在从相机下载原图...")
+                        Task {
+                            if let (data, _) = try? await LeicaCameraClient.mediaSession.data(from: remoteURL) {
+                                sync.saveDataToApplePhotos(data)
+                                sync.showToast("已保存至系统相册")
+                            } else {
+                                sync.showToast("下载失败，请检查相机 Wi-Fi")
+                            }
+                        }
                     }
-                    sync.showToast("已保存至系统相册")
                 },
                 onDelete: {
                     sync.deleteLocalPhoto(photo.id)
@@ -404,13 +440,15 @@ struct LeicaPhotoInfoSheet: View {
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .task {
-            let url = sync.localFileURL(for: photo)
-            if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
-               let w = props[kCGImagePropertyPixelWidth] as? Int,
-               let h = props[kCGImagePropertyPixelHeight] as? Int,
-               w > 1200 {
-                pixelDims = (w, h)
+            if sync.hasLocalFile(for: photo) {
+                let url = sync.localFileURL(for: photo)
+                if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                   let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+                   let w = props[kCGImagePropertyPixelWidth] as? Int,
+                   let h = props[kCGImagePropertyPixelHeight] as? Int,
+                   w > 1200 {
+                    pixelDims = (w, h)
+                }
             }
             if exif == nil && photo.exif == nil {
                 exif = try? await sync.client.fetchEXIF(for: photo.id)

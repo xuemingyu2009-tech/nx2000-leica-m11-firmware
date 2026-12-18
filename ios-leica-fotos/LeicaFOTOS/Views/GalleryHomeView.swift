@@ -51,8 +51,9 @@ struct GalleryHomeView: View {
             get: { selectedLocalIndex != nil },
             set: { if !$0 { selectedLocalIndex = nil } }
         )) {
-            if let idx = selectedLocalIndex, !sync.localPhotos.isEmpty {
-                PhotoDetailView(photos: sync.localPhotos, initialIndex: min(idx, sync.localPhotos.count - 1))
+            let all = sync.allDisplayPhotos
+            if let idx = selectedLocalIndex, !all.isEmpty {
+                PhotoDetailView(photos: all, initialIndex: min(idx, all.count - 1))
                     .environmentObject(sync)
             }
         }
@@ -184,15 +185,24 @@ struct GalleryHomeView: View {
                 .padding(.top, 14)
                 .padding(.bottom, 22)
 
-                // "我的图库" Title (exact 1_图库首页.jpg typography)
-                Text("我的图库")
-                    .font(.system(size: 27, weight: .light))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 16)
+                // "我的图库" Title + Live Count
+                let displayPhotos = sync.allDisplayPhotos
+                HStack(alignment: .firstTextBaseline) {
+                    Text("我的图库")
+                        .font(.system(size: 27, weight: .light))
+                        .foregroundColor(.white)
+                    Spacer()
+                    if !displayPhotos.isEmpty {
+                        Text("\(displayPhotos.count) 张")
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundColor(Color(hex: "7E7E84"))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
 
                 // Clean Edge-to-Edge 3-Column Square Grid (2pt hairline black spacing)
-                if sync.localPhotos.isEmpty {
+                if displayPhotos.isEmpty {
                     VStack(spacing: 10) {
                         Text("暂无照片")
                             .font(.system(size: 15, weight: .regular))
@@ -205,13 +215,13 @@ struct GalleryHomeView: View {
                     .padding(.vertical, 64)
                 } else {
                     LazyVGrid(columns: gridColumns, spacing: 2) {
-                        ForEach(Array(sync.localPhotos.enumerated()), id: \.element.id) { idx, item in
+                        ForEach(Array(displayPhotos.enumerated()), id: \.element.id) { idx, item in
                             Button {
                                 selectedLocalIndex = idx
                             } label: {
                                 Color.clear
                                     .aspectRatio(1, contentMode: .fit)
-                                    .overlay(LocalThumbnailImage(url: sync.localFileURL(for: item)))
+                                    .overlay(GalleryThumbnailImage(photo: item))
                                     .clipped()
                             }
                             .buttonStyle(.plain)
@@ -419,8 +429,8 @@ struct CameraTransferSheetView: View {
     private func cameraPhotoTile(_ item: CameraPhoto) -> some View {
         let localMatch = sync.localPhotos.first(where: { $0.id == item.id })
         Button {
-            if let localIdx = sync.localPhotos.firstIndex(where: { $0.id == item.id }) {
-                onSelectPhoto(localIdx)
+            if let dispIdx = sync.allDisplayPhotos.firstIndex(where: { $0.id == item.id }) {
+                onSelectPhoto(dispIdx)
             } else {
                 sync.enqueueBackgroundDownloads([item])
             }
@@ -428,7 +438,7 @@ struct CameraTransferSheetView: View {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
-                    if let local = localMatch {
+                    if let local = localMatch, sync.hasLocalFile(for: local) {
                         LocalThumbnailImage(url: sync.localFileURL(for: local))
                     } else {
                         CachedRemoteImage(url: sync.client.thumbnailURL(for: item.id))

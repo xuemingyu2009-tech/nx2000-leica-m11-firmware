@@ -475,11 +475,20 @@ struct PhotoEditorView: View {
 
     private func loadInitialImages() {
         guard baseImage == nil else { return }
-        let url = sync.localFileURL(for: photo)
+        let hasLocal = sync.hasLocalFile(for: photo)
+        let localURL = sync.localFileURL(for: photo)
+        let remoteURL = sync.client.fullFileURL(for: photo.id, download: false)
         let initAdj = adjustments
         let presets = LeicaLookPreset.allPresets
         Task.detached(priority: .userInitiated) {
-            guard let ui = UIImage(contentsOfFile: url.path) else { return }
+            var ui: UIImage? = nil
+            if hasLocal {
+                ui = UIImage(contentsOfFile: localURL.path)
+            } else if let rurl = remoteURL,
+                      let (data, _) = try? await LeicaCameraClient.mediaSession.data(from: rurl) {
+                ui = UIImage(data: data)
+            }
+            guard let ui else { return }
             await MainActor.run {
                 self.baseImage = ui
                 if initAdj.isDefault {
@@ -511,11 +520,21 @@ struct PhotoEditorView: View {
 
     private func saveFullResolution() {
         isExporting = true
+        let hasLocal = sync.hasLocalFile(for: photo)
         let srcURL = sync.localFileURL(for: photo)
+        let fallbackImg = baseImage
         let adj = adjustments
         let lookName = activePreset?.name
         Task.detached(priority: .userInitiated) {
-            let data = LeicaColorEngine.shared.exportFullResJPEG(sourceFileURL: srcURL, adjustments: adj)
+            let data: Data?
+            if hasLocal {
+                data = LeicaColorEngine.shared.exportFullResJPEG(sourceFileURL: srcURL, adjustments: adj)
+            } else if let img = fallbackImg {
+                let rendered = LeicaColorEngine.shared.renderPreview(image: img, adjustments: adj, maxEdge: 4096)
+                data = rendered.jpegData(compressionQuality: 0.94)
+            } else {
+                data = nil
+            }
             await MainActor.run {
                 self.isExporting = false
                 if let data {

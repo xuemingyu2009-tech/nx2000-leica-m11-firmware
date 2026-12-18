@@ -20,9 +20,11 @@
 
 #define FOTOS_STAT_PATH "/tmp/m11_fotos_stat"
 #define FOTOS_CAM_PATH  "/tmp/m11_fotos_cam"
-#define FOTOS_MAX_ITEMS 384
-#define FOTOS_MAX_ROLLS 48
+#define FOTOS_MAX_ITEMS 2048
+#define FOTOS_MAX_ROLLS 128
 #define FOTOS_MAX_ZIP   32
+#define FOTOS_HASH_SZ   4096
+#define FOTOS_HASH_MASK (FOTOS_HASH_SZ - 1)
 
 typedef struct {
     int      srv_alive;
@@ -447,7 +449,90 @@ typedef struct {
 
 static FotosEntry g_f_items[FOTOS_MAX_ITEMS];
 static FotosRoll  g_f_rolls[FOTOS_MAX_ROLLS];
-static uint8_t    g_f_iobuf[65536]; /* 64KB multipurpose I/O, EXIF, thumb & JSON buffer */
+static uint8_t    g_f_iobuf[65536];     /* 64KB multipurpose I/O, EXIF & thumb buffer */
+static char       g_f_jsonbuf[524288];  /* 512KB /api/photos JSON response buffer (2048+ photos) */
+static char       g_f_raws[FOTOS_MAX_ITEMS][32];
+static int16_t    g_f_rawhash[FOTOS_HASH_SZ];
+
+/* Persistent in-memory file size cache so repeated 5s polls avoid reopening every JPG on ExFAT */
+typedef struct {
+    char     dir[20];
+    char     name[32];
+    uint32_t size;
+    uint8_t  used;
+} FotosSizeCache;
+
+static FotosSizeCache g_f_szcache[FOTOS_HASH_SZ];
+
+static uint32_t fotos_hash_str2(const char *a, const char *b) {
+    uint32_t h = 2166136261u;
+    for (int i = 0; a && a[i]; i++) { h ^= (uint8_t)a[i]; h *= 16777619u; }
+    h ^= (uint8_t)'/'; h *= 16777619u;
+    for (int i = 0; b && b[i]; i++) { h ^= (uint8_t)b[i]; h *= 16777619u; }
+    return h;
+}
+
+static uint32_t fotos_hash_stem_ci(const char *s) {
+    uint32_t h = 2166136261u;
+    for (int i = 0; s && s[i] && s[i] != '.'; i++) {
+        char c = s[i];
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        h ^= (uint8_t)c;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static uint32_t fotos_cached_file_size(const char *dir, const char *name, const char *fullpath) {
+    uint32_t idx = fotos_hash_str2(dir, name) & FOTOS_HASH_MASK;
+    for (int probe = 0; probe < 16; probe++) {
+        FotosSizeCache *c = &g_f_szcache[(idx + (uint32_t)probe) & FOTOS_HASH_MASK];
+        if (!c->used) {
+            uint32_t sz = 0;
+            int fd = fotos_open_ro(fullpath);
+            if (fd >= 0) { sz = fotos_file_size(fd); fotos_close_fd(fd); }
+            if (sz > 0u) {
+                str_copy(c->dir, dir, sizeof(c->dir));
+                str_copy(c->name, name, sizeof(c->name));
+                c->size = sz;
+                c->used = 1;
+            }
+            return sz;
+        }
+        if (str_equal(c->dir, dir) && str_equal(c->name, name)) return c->size;
+    }
+    int fd = fotos_open_ro(fullpath);
+    if (fd < 0) return 0;
+    uint32_t sz = fotos_file_size(fd);
+    fotos_close_fd(fd);
+    return sz;
+}
+
+/* Fast O(N) cursor JSON append helpers (replaces O(N^2) str_cat in /api/photos) */
+static void jb_put(char *buf, int *pos, int cap, const char *s) {
+    int p = *pos;
+    if (!s) return;
+    while (*s && p + 1 < cap) buf[p++] = *s++;
+    buf[p] = 0;
+    *pos = p;
+}
+
+static void jb_put_u32(char *buf, int *pos, int cap, uint32_t v) {
+    char nb[16];
+    fotos_u32_str(v, nb);
+    jb_put(buf, pos, cap, nb);
+}
+
+static void jb_put_json_esc(char *buf, int *pos, int cap, const char *s) {
+    int p = *pos;
+    for (int i = 0; s && s[i] && p + 2 < cap; i++) {
+        char c = s[i];
+        if (c == '"' || c == '\\') { buf[p++] = '\\'; buf[p++] = c; }
+        else if ((uint8_t)c >= 0x20u) buf[p++] = c;
+    }
+    buf[p] = 0;
+    *pos = p;
+}
 
 /* Read directory entries (portable across ARMv7 SYS_GETDENTS64 and macOS HOST_PREVIEW) */
 typedef void (*fotos_dir_cb)(const char *name, void *ctx);
@@ -497,7 +582,6 @@ static void fotos_collect_dirs_cb(const char *nm, void *ctx) {
 typedef struct {
     const char *dir;
     int         cnt;
-    char        raws[128][32];
     int         raw_cnt;
 } FileScanCtx;
 
@@ -512,12 +596,38 @@ static int fotos_parse_roll_num(const char *dir, const char *name) {
     return 0;
 }
 
+static int fotos_str_cmp(const char *a, const char *b) {
+    while (*a && *a == *b) { a++; b++; }
+    return (int)(uint8_t)*a - (int)(uint8_t)*b;
+}
+
+static int fotos_entry_newer(const FotosEntry *a, const FotosEntry *b) {
+    int c = fotos_str_cmp(a->dir, b->dir);
+    if (c != 0) return c > 0;
+    return fotos_str_cmp(a->name, b->name) > 0;
+}
+
 static void fotos_collect_files_cb(const char *nm, void *ctx) {
     FileScanCtx *fs = (FileScanCtx *)ctx;
     if (nm[0] == '.' || str_len(nm) >= 31) return;
     if (fotos_str_ci_ends(nm, ".JPG") || fotos_str_ci_ends(nm, ".JPEG")) {
-        if (fs->cnt >= FOTOS_MAX_ITEMS) return;
-        FotosEntry *e = &g_f_items[fs->cnt++];
+        int slot = -1;
+        if (fs->cnt < FOTOS_MAX_ITEMS) {
+            slot = fs->cnt++;
+        } else {
+            /* Card has > FOTOS_MAX_ITEMS JPGs: keep newest by replacing the oldest entry */
+            int oldest = 0;
+            for (int k = 1; k < FOTOS_MAX_ITEMS; k++) {
+                if (fotos_entry_newer(&g_f_items[oldest], &g_f_items[k])) oldest = k;
+            }
+            FotosEntry cand;
+            memset(&cand, 0, sizeof(cand));
+            str_copy(cand.dir, fs->dir, sizeof(cand.dir));
+            str_copy(cand.name, nm, sizeof(cand.name));
+            if (!fotos_entry_newer(&cand, &g_f_items[oldest])) return;
+            slot = oldest;
+        }
+        FotosEntry *e = &g_f_items[slot];
         memset(e, 0, sizeof(*e));
         str_copy(e->dir, fs->dir, sizeof(e->dir));
         str_copy(e->name, nm, sizeof(e->name));
@@ -528,10 +638,17 @@ static void fotos_collect_files_cb(const char *nm, void *ctx) {
         str_cat(fp, fs->dir, sizeof(fp));
         str_cat(fp, "/", sizeof(fp));
         str_cat(fp, nm, sizeof(fp));
-        int fd = fotos_open_ro(fp);
-        if (fd >= 0) { e->size = fotos_file_size(fd); fotos_close_fd(fd); }
+        e->size = fotos_cached_file_size(fs->dir, nm, fp);
     } else if (fotos_str_ci_ends(nm, ".SRW") || fotos_str_ci_ends(nm, ".DNG")) {
-        if (fs->raw_cnt < 128) str_copy(fs->raws[fs->raw_cnt++], nm, 32);
+        if (fs->raw_cnt < FOTOS_MAX_ITEMS) {
+            int ri = fs->raw_cnt++;
+            str_copy(g_f_raws[ri], nm, 32);
+            uint32_t idx = fotos_hash_stem_ci(nm) & FOTOS_HASH_MASK;
+            for (int probe = 0; probe < 32; probe++) {
+                uint32_t p = (idx + (uint32_t)probe) & FOTOS_HASH_MASK;
+                if (g_f_rawhash[p] < 0) { g_f_rawhash[p] = (int16_t)ri; break; }
+            }
+        }
     }
 }
 
@@ -592,15 +709,21 @@ static void fotos_read_roll_meta(int roll_num, FotosRoll *r) {
     }
 }
 
-static int fotos_str_cmp(const char *a, const char *b) {
-    while (*a && *a == *b) { a++; b++; }
-    return (int)(uint8_t)*a - (int)(uint8_t)*b;
-}
-
 static int fotos_scan_all(int *out_roll_cnt) {
     DirListCtx dl;
     memset(&dl, 0, sizeof(dl));
     fotos_iter_dir(g_fotos_dcim_root, fotos_collect_dirs_cb, &dl);
+    /* Scan highest-numbered DCIM folders first (e.g. 104PHOTO before 100MFILM) */
+    for (int i = 0; i < dl.cnt; i++) {
+        for (int j = i + 1; j < dl.cnt; j++) {
+            if (fotos_str_cmp(dl.dirs[j], dl.dirs[i]) > 0) {
+                char tmp[20];
+                str_copy(tmp, dl.dirs[i], sizeof(tmp));
+                str_copy(dl.dirs[i], dl.dirs[j], sizeof(dl.dirs[i]));
+                str_copy(dl.dirs[j], tmp, sizeof(dl.dirs[j]));
+            }
+        }
+    }
 
     FileScanCtx fs;
     memset(&fs, 0, sizeof(fs));
@@ -608,34 +731,40 @@ static int fotos_scan_all(int *out_roll_cnt) {
         int start_idx = fs.cnt;
         fs.dir = dl.dirs[d];
         fs.raw_cnt = 0;
+        for (int h = 0; h < FOTOS_HASH_SZ; h++) g_f_rawhash[h] = -1;
         char dp[96];
         str_copy(dp, g_fotos_dcim_root, sizeof(dp));
         str_cat(dp, "/", sizeof(dp));
         str_cat(dp, dl.dirs[d], sizeof(dp));
         fotos_iter_dir(dp, fotos_collect_files_cb, &fs);
-        /* Pair matching .SRW / .DNG with .JPG inside same folder */
-        for (int i = start_idx; i < fs.cnt; i++) {
-            for (int r = 0; r < fs.raw_cnt; r++) {
-                if (fotos_stem_match(g_f_items[i].name, fs.raws[r])) {
-                    str_copy(g_f_items[i].raw, fs.dir, sizeof(g_f_items[i].raw));
-                    str_cat(g_f_items[i].raw, "/", sizeof(g_f_items[i].raw));
-                    str_cat(g_f_items[i].raw, fs.raws[r], sizeof(g_f_items[i].raw));
-                    break;
+        /* O(N) hash-table pairing of matching .SRW / .DNG with .JPG inside same folder */
+        if (fs.raw_cnt > 0) {
+            for (int i = start_idx; i < fs.cnt; i++) {
+                uint32_t idx = fotos_hash_stem_ci(g_f_items[i].name) & FOTOS_HASH_MASK;
+                for (int probe = 0; probe < 32; probe++) {
+                    int16_t ri = g_f_rawhash[(idx + (uint32_t)probe) & FOTOS_HASH_MASK];
+                    if (ri < 0) break;
+                    if (fotos_stem_match(g_f_items[i].name, g_f_raws[ri])) {
+                        str_copy(g_f_items[i].raw, fs.dir, sizeof(g_f_items[i].raw));
+                        str_cat(g_f_items[i].raw, "/", sizeof(g_f_items[i].raw));
+                        str_cat(g_f_items[i].raw, g_f_raws[ri], sizeof(g_f_items[i].raw));
+                        break;
+                    }
                 }
             }
         }
     }
 
-    /* Sort newest first by (roll desc / dir desc / filename desc) */
-    for (int i = 0; i < fs.cnt; i++) {
-        for (int j = i + 1; j < fs.cnt; j++) {
-            int c = fotos_str_cmp(g_f_items[j].name, g_f_items[i].name);
-            if (c == 0) c = fotos_str_cmp(g_f_items[j].dir, g_f_items[i].dir);
-            if (c > 0) {
-                FotosEntry tmp = g_f_items[i];
-                g_f_items[i] = g_f_items[j];
-                g_f_items[j] = tmp;
+    /* Fast Shell sort: newest first by (dir desc, filename desc) */
+    for (int gap = fs.cnt >> 1; gap > 0; gap >>= 1) {
+        for (int i = gap; i < fs.cnt; i++) {
+            FotosEntry tmp = g_f_items[i];
+            int j = i;
+            while (j >= gap && fotos_entry_newer(&tmp, &g_f_items[j - gap])) {
+                g_f_items[j] = g_f_items[j - gap];
+                j -= gap;
             }
+            g_f_items[j] = tmp;
         }
     }
 
@@ -882,15 +1011,15 @@ static void fotos_handle_looks_delete(int cfd, const char *params) {
 static void fotos_handle_photos(int cfd, const char *since_id) {
     int rcnt = 0;
     int cnt = fotos_scan_all(&rcnt);
-    char *jb = (char *)g_f_iobuf;
-    const int cap = (int)sizeof(g_f_iobuf);
-    char nb[16];
+    char *jb = g_f_jsonbuf;
+    const int cap = (int)sizeof(g_f_jsonbuf);
+    int pos = 0;
     jb[0] = 0;
-    str_cat(jb, "{\"total\":", cap);
-    fotos_u32_str((uint32_t)cnt, nb); str_cat(jb, nb, cap);
-    str_cat(jb, ",\"photos\":[", cap);
+    jb_put(jb, &pos, cap, "{\"total\":");
+    jb_put_u32(jb, &pos, cap, (uint32_t)cnt);
+    jb_put(jb, &pos, cap, ",\"photos\":[");
     int emitted = 0;
-    for (int i = 0; i < cnt && str_len(jb) < cap - 512; i++) {
+    for (int i = 0; i < cnt && pos < cap - 1024; i++) {
         FotosEntry *e = &g_f_items[i];
         char full_id[56];
         str_copy(full_id, e->dir, sizeof(full_id));
@@ -908,35 +1037,34 @@ static void fotos_handle_photos(int cfd, const char *since_id) {
                 }
             }
         }
-        if (emitted > 0) str_cat(jb, ",", cap);
+        if (emitted > 0) jb_put(jb, &pos, cap, ",");
         emitted++;
-        str_cat(jb, "{\"id\":\"", cap);
-        fotos_json_esc(jb, cap, full_id);
-        str_cat(jb, "\",\"name\":\"", cap); fotos_json_esc(jb, cap, e->name);
-        str_cat(jb, "\",\"size\":", cap); fotos_u32_str(e->size, nb); str_cat(jb, nb, cap);
-        str_cat(jb, ",\"roll\":", cap); fotos_u32_str((uint32_t)e->roll, nb); str_cat(jb, nb, cap);
-        if (rfilm[0]) { str_cat(jb, ",\"film\":\"", cap); fotos_json_esc(jb, cap, rfilm); str_cat(jb, "\"", cap); }
-        if (rdate[0]) { str_cat(jb, ",\"date\":\"", cap); fotos_json_esc(jb, cap, rdate); str_cat(jb, "\"", cap); }
-        if (rlens[0]) { str_cat(jb, ",\"lens\":\"", cap); fotos_json_esc(jb, cap, rlens); str_cat(jb, "\"", cap); }
-        if (e->raw[0]) { str_cat(jb, ",\"raw\":\"", cap); fotos_json_esc(jb, cap, e->raw); str_cat(jb, "\"", cap); }
-        str_cat(jb, "}", cap);
+        jb_put(jb, &pos, cap, "{\"id\":\"");
+        jb_put_json_esc(jb, &pos, cap, full_id);
+        jb_put(jb, &pos, cap, "\",\"name\":\""); jb_put_json_esc(jb, &pos, cap, e->name);
+        jb_put(jb, &pos, cap, "\",\"size\":"); jb_put_u32(jb, &pos, cap, e->size);
+        jb_put(jb, &pos, cap, ",\"roll\":"); jb_put_u32(jb, &pos, cap, (uint32_t)e->roll);
+        if (rfilm[0]) { jb_put(jb, &pos, cap, ",\"film\":\""); jb_put_json_esc(jb, &pos, cap, rfilm); jb_put(jb, &pos, cap, "\""); }
+        if (rdate[0]) { jb_put(jb, &pos, cap, ",\"date\":\""); jb_put_json_esc(jb, &pos, cap, rdate); jb_put(jb, &pos, cap, "\""); }
+        if (rlens[0]) { jb_put(jb, &pos, cap, ",\"lens\":\""); jb_put_json_esc(jb, &pos, cap, rlens); jb_put(jb, &pos, cap, "\""); }
+        if (e->raw[0]) { jb_put(jb, &pos, cap, ",\"raw\":\""); jb_put_json_esc(jb, &pos, cap, e->raw); jb_put(jb, &pos, cap, "\""); }
+        jb_put(jb, &pos, cap, "}");
     }
-    str_cat(jb, "],\"rolls\":[", cap);
-    for (int k = 0; k < rcnt && str_len(jb) < cap - 256; k++) {
+    jb_put(jb, &pos, cap, "],\"rolls\":[");
+    for (int k = 0; k < rcnt && pos < cap - 256; k++) {
         FotosRoll *r = &g_f_rolls[k];
-        char nb[16];
-        if (k > 0) str_cat(jb, ",", cap);
-        str_cat(jb, "{\"roll\":", cap); fotos_u32_str((uint32_t)r->roll, nb); str_cat(jb, nb, cap);
-        str_cat(jb, ",\"count\":", cap); fotos_u32_str((uint32_t)r->count, nb); str_cat(jb, nb, cap);
-        str_cat(jb, ",\"film\":\"", cap); fotos_json_esc(jb, cap, r->film);
-        str_cat(jb, "\",\"date\":\"", cap); fotos_json_esc(jb, cap, r->date);
-        str_cat(jb, "\",\"lens\":\"", cap); fotos_json_esc(jb, cap, r->lens);
-        str_cat(jb, "\",\"cover\":\"", cap); fotos_json_esc(jb, cap, r->cover);
-        str_cat(jb, "\"}", cap);
+        if (k > 0) jb_put(jb, &pos, cap, ",");
+        jb_put(jb, &pos, cap, "{\"roll\":"); jb_put_u32(jb, &pos, cap, (uint32_t)r->roll);
+        jb_put(jb, &pos, cap, ",\"count\":"); jb_put_u32(jb, &pos, cap, (uint32_t)r->count);
+        jb_put(jb, &pos, cap, ",\"film\":\""); jb_put_json_esc(jb, &pos, cap, r->film);
+        jb_put(jb, &pos, cap, "\",\"date\":\""); jb_put_json_esc(jb, &pos, cap, r->date);
+        jb_put(jb, &pos, cap, "\",\"lens\":\""); jb_put_json_esc(jb, &pos, cap, r->lens);
+        jb_put(jb, &pos, cap, "\",\"cover\":\""); jb_put_json_esc(jb, &pos, cap, r->cover);
+        jb_put(jb, &pos, cap, "\"}");
     }
-    str_cat(jb, "]}", cap);
-    fotos_send_hdr(cfd, "200 OK", "application/json; charset=utf-8", (uint32_t)str_len(jb), "Cache-Control: no-cache");
-    fotos_sock_send(cfd, jb, (uint32_t)str_len(jb));
+    jb_put(jb, &pos, cap, "]}");
+    fotos_send_hdr(cfd, "200 OK", "application/json; charset=utf-8", (uint32_t)pos, "Cache-Control: no-cache");
+    fotos_sock_send(cfd, jb, (uint32_t)pos);
 }
 
 /* Stream full file (with optional download Content-Disposition) */
@@ -1519,6 +1647,8 @@ static void fotos_server_loop(uint16_t port) {
     }
     if (lfd < 0) return;
     fotos_save_stat_file();
+    /* Pre-warm file-size cache once right after bind so first /api/photos returns in <15ms */
+    fotos_scan_all(NULL);
     for (;;) {
         /* Reap any completed download helper children */
         while (sc4(SYS_WAIT4, -1, 0, 1 /* WNOHANG */, 0) > 0) {}

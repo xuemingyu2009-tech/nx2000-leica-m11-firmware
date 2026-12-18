@@ -113,8 +113,44 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
         galleryDir.appendingPathComponent(photo.localFilename)
     }
 
+    func hasLocalFile(for photo: LocalPhoto) -> Bool {
+        guard !photo.localFilename.isEmpty else { return false }
+        return FileManager.default.fileExists(atPath: localFileURL(for: photo).path)
+    }
+
+    /// Unified gallery list (local synced copies + all live camera SD photos, deduplicated by id)
+    var allDisplayPhotos: [LocalPhoto] {
+        var seen = Set<String>()
+        var result: [LocalPhoto] = []
+        for p in localPhotos {
+            if seen.insert(p.id).inserted {
+                result.append(p)
+            }
+        }
+        for cp in cameraPhotos {
+            if seen.insert(cp.id).inserted {
+                result.append(LocalPhoto(
+                    id: cp.id,
+                    name: cp.name,
+                    localFilename: "",
+                    size: cp.size,
+                    roll: cp.roll,
+                    film: cp.film,
+                    date: cp.date,
+                    lens: cp.lens,
+                    rawRemotePath: cp.raw,
+                    savedToApplePhotos: false,
+                    isFavorite: false,
+                    downloadedAt: Date.distantPast,
+                    exif: nil
+                ))
+            }
+        }
+        return result
+    }
+
     func isDownloaded(_ photoID: String) -> Bool {
-        localPhotos.contains(where: { $0.id == photoID })
+        localPhotos.contains(where: { $0.id == photoID && !$0.localFilename.isEmpty })
     }
 
     private func loadLocalIndex() {
@@ -225,6 +261,14 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
             self.cameraRolls = photosResp.rolls
             self.cameraLooks = looks
             self.isConnected = true
+
+            // Once real camera photos load, remove built-in DEMO placeholder entries
+            if !photosResp.photos.isEmpty && localPhotos.contains(where: { $0.id.hasPrefix("DEMO/") }) {
+                let demos = localPhotos.filter { $0.id.hasPrefix("DEMO/") }
+                for d in demos { try? FileManager.default.removeItem(at: localFileURL(for: d)) }
+                localPhotos.removeAll { $0.id.hasPrefix("DEMO/") }
+                saveLocalIndex()
+            }
 
             // Record baseline IDs on first connect so silent download only grabs newly captured shots
             if !isInitializedPoll {
