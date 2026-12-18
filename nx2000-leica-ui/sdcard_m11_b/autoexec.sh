@@ -35,9 +35,29 @@ if [ -f "$FOTOSD_SD" ]; then
     cp "$FOTOSD_SD" "$FOTOSD_TMP" 2>>"$LOG"
     chmod 755 "$FOTOSD_TMP" 2>>"$LOG"
 fi
+
+# Create reusable /tmp/m11_wifi_up.sh used on BOTH cold boot and suspend-resume wake!
+cat > /tmp/m11_wifi_up.sh <<'WEOF'
+#!/bin/sh
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+cd / || exit 1
+for _fd in /proc/$$/fd/*; do
+    _n="${_fd##*/}"
+    case "$_n" in ''|*[!0-9]*) continue ;; esac
+    [ "$_n" -le 2 ] && continue
+    _t=$(readlink "$_fd" 2>/dev/null)
+    case "$_t" in *m11_wifi_up*) continue ;; esac
+    eval "exec ${_n}>&-" 2>/dev/null || :
+done
+mode="$1"
+wifi_log=/tmp/m11-wifi.log
+wifi_state=/tmp/m11-wifi.state
+card_log=/mnt/mmc/M11-WIFI.TXT
+FOTOSD_TMP="/tmp/leica_fotosd"
 printf '%s\n' 'STARTING' > "$wifi_state"
 printf '%s\n' '[wifi] starting NX2000-ESP32 hotspot' > "$wifi_log"
-cp "$wifi_log" "$card_log"
+[ "$mode" != "resume" ] && cp "$wifi_log" "$card_log" 2>/dev/null || :
 
 (
     set -e
@@ -52,10 +72,12 @@ cp "$wifi_log" "$card_log"
             printf '%s\n' 'FAILED' > "$wifi_state"
             echo "[wifi] MultiNX startup failed (exit $result)"
         fi
-        cp "$wifi_log" "$card_log" || :
+        [ "$mode" != "resume" ] && cp "$wifi_log" "$card_log" 2>/dev/null || :
         exit "$result"
     }
     trap report_result EXIT
+
+    killall -SIGTERM leica_fotosd inetd udhcpd hostapd 2>/dev/null || :
 
     cat > /tmp/hostapd.conf <<'EOF'
 interface=wlan0
@@ -106,6 +128,10 @@ EOF
         httpd -p 192.168.0.1:80 -h /mnt/mmc
     fi
 ) </dev/null >> "$wifi_log" 2>&1 &
+exit 0
+WEOF
+chmod 755 /tmp/m11_wifi_up.sh 2>>"$LOG"
+/tmp/m11_wifi_up.sh boot </dev/null >/dev/null 2>&1 &
 
 # Mount clean LiveView .edj + clean nx_style.edj (transparent button_circle for invisible [MF+] hitbox)
 # + lightweight (~10 KB) transparent [MF+] & Leica EVF PNGs SYNCHRONOUSLY from RAM (/tmp)

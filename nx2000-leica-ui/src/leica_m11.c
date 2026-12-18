@@ -5733,9 +5733,10 @@ void arm_main(void) {
         }
         last_suspend = slept;
         /* Poll NX2000 physical power collar switch (/sys/devices/platform/d4keys-polled/pw: 1=ON, 0=OFF).
-         * On switch OFF: release EVIOCGRAB + unmap overlay (so Samsung shutdown logo shows cleanly),
+         * On switch OFF: release EVIOCGRAB + unmap overlay (Samsung shutdown logo shows cleanly),
          * stop leica_fotosd/hostapd/udhcpd/inetd & unload ath6kl_sdio via wlan.sh stop_softap,
-         * and exit 0 cleanly so NX2000 ALWAYS powers off and boots cleanly next time! */
+         * then stay silently asleep in Suspend-Standby until NX2000 wakes (pw -> 1), when we
+         * automatically re-map Leica M11-P UI AND relaunch Wi-Fi + leica_fotosd! */
         if ((int32_t)(now - pw_poll_due) >= 0) {
             pw_poll_due = now + 150u;
             int pws = nx2000_read_pw_switch();
@@ -5746,36 +5747,101 @@ void arm_main(void) {
                 pw_off_streak++;
                 if (pw_off_streak >= 2) {
 #ifndef HOST_PREVIEW
+                    log_msg("[m11] pw=0 -> suspend standby (unmap + wlan stop_softap)\n");
                     fotos_set_pause_sec(30u);
                     x11_grab_home_keys(&x, 0);
                     x11_unmap(&x, x.wid);
                     x11_unmap(&x, x.wid_top);
                     x11_unmap_lv_bot(&x);
-                    if (darkroom_worker > 0) sc2(SYS_KILL, darkroom_worker, 15);
-                    if (exif_worker > 0) sc2(SYS_KILL, exif_worker, 15);
-                    if (state_worker > 0) sc2(SYS_KILL, state_worker, 15);
-                    if (parameter_worker > 0) sc2(SYS_KILL, parameter_worker, 15);
-                    if (shot_worker > 0) sc2(SYS_KILL, shot_worker, 15);
-                    if (mf_worker > 0) sc2(SYS_KILL, mf_worker, 15);
-                    sc1(SYS_CLOSE, x.fd);
-                    close_inherited_hw_fds();
-                    const char *cmd =
-                        "killall -SIGTERM leica_fotosd inetd udhcpd hostapd 2>/dev/null; "
-                        "rm -f /tmp/m11_thmb.tmp /tmp/m11_fotos_pause; "
-                        "timeout -t 4 /usr/bin/wlan.sh stop_softap >/dev/null 2>&1; "
-                        "sync; sleep 2; "
-                        "pw=$(cat /sys/devices/platform/d4keys-polled/pw 2>/dev/null); "
-                        "if [ \"$pw\" = \"0\" ]; then "
-                        "sync; umount -l /mnt/mmc 2>/dev/null; "
-                        "echo 9 > /sys/devices/platform/d4keys-polled/1shot 2>/dev/null; "
-                        "poweroff -f; "
-                        "fi; exit 0";
-                    const char *argv[4] = { "/bin/sh", "-c", cmd, NULL };
-                    const char *envp[2] = { "PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL };
-                    sc3(SYS_EXECVE, (long)"/bin/sh", (long)argv, (long)envp);
-                    sc1(SYS_EXIT, 0);
+                    if (darkroom_worker > 0) { sc2(SYS_KILL, darkroom_worker, 15); sc4(SYS_WAIT4, darkroom_worker, 0, 0, 0); darkroom_worker = 0; }
+                    if (darkroom_fd >= 0) { sc1(SYS_CLOSE, darkroom_fd); darkroom_fd = -1; }
+                    if (exif_worker > 0) { sc2(SYS_KILL, exif_worker, 15); sc4(SYS_WAIT4, exif_worker, 0, 0, 0); exif_worker = 0; }
+                    if (exif_fd >= 0) { sc1(SYS_CLOSE, exif_fd); exif_fd = -1; }
+                    if (state_worker > 0) { sc2(SYS_KILL, state_worker, 15); sc4(SYS_WAIT4, state_worker, 0, 0, 0); state_worker = 0; }
+                    if (state_fd >= 0) { sc1(SYS_CLOSE, state_fd); state_fd = -1; }
+                    if (parameter_worker > 0) { sc2(SYS_KILL, parameter_worker, 15); sc4(SYS_WAIT4, parameter_worker, 0, 0, 0); parameter_worker = 0; }
+                    if (shot_worker > 0) { sc2(SYS_KILL, shot_worker, 15); sc4(SYS_WAIT4, shot_worker, 0, 0, 0); shot_worker = 0; }
+                    if (mf_worker > 0) { sc2(SYS_KILL, mf_worker, 15); sc4(SYS_WAIT4, mf_worker, 0, 0, 0); mf_worker = 0; }
+
+                    /* Stop leica_fotosd/inetd/udhcpd/hostapd & unload ath6kl_sdio/cfg80211 cleanly */
+                    {
+                        long spid = sc0(SYS_FORK);
+                        if (spid == 0) {
+                            sc1(SYS_CLOSE, x.fd);
+                            close_inherited_hw_fds();
+                            const char *cmd =
+                                "killall -SIGTERM leica_fotosd inetd udhcpd hostapd 2>/dev/null; "
+                                "rm -f /tmp/m11_thmb.tmp /tmp/m11_fotos_pause; "
+                                "timeout -t 4 /usr/bin/wlan.sh stop_softap >/dev/null 2>&1; "
+                                "sync; exit 0";
+                            const char *argv[4] = { "/bin/sh", "-c", cmd, NULL };
+                            const char *envp[2] = { "PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL };
+                            sc3(SYS_EXECVE, (long)"/bin/sh", (long)argv, (long)envp);
+                            sc1(SYS_EXIT, 0);
+                        } else if (spid > 0) {
+                            sc4(SYS_WAIT4, spid, 0, 0, 0);
+                        }
+                    }
+
+                    /* Stay silently asleep while Power Switch is OFF (ZERO X11, ZERO evdev grab, ZERO Wi-Fi) */
+                    while (nx2000_read_pw_switch() == 0) {
+                        msleep(200);
+                    }
+
+                    /* NX2000 woke from Suspend-to-RAM (Power Switch -> ON)! */
+                    log_msg("[m11] pw=1 -> waking Leica M11-P UI & Wi-Fi\n");
+                    msleep(900); /* Allow di-camera-app & Xorg to finish waking display */
+
+                    /* Re-open evdev handles cleanly in case kernel reset input devices during suspend */
+                    g_ev1_fd = -1;
+                    g_ev1_grabbed = 0;
+                    for (int k = 1; k < nfds; k++) {
+                        if (pfds[k].fd >= 0) sc1(SYS_CLOSE, pfds[k].fd);
+                        char path[24] = "/dev/input/event0";
+                        path[16] = (char)('0' + ev_dev_idx[k]);
+                        pfds[k].fd = (int)sc3(SYS_OPEN, (long)path, O_RDONLY | O_NONBLOCK | O_CLOEXEC, 0);
+                        if (pfds[k].fd >= 0 && ev_role_code[k] == NX_PLAYBACK) g_ev1_fd = pfds[k].fd;
+                    }
+                    g_child_close_cnt = 0;
+                    for (int k = 1; k < nfds && g_child_close_cnt < 10; k++) {
+                        if (pfds[k].fd >= 0) g_child_close_fds[g_child_close_cnt++] = pfds[k].fd;
+                    }
+
+                    /* Relaunch Wi-Fi SoftAP + Telnet + leica_fotosd cleanly via /tmp/m11_wifi_up.sh */
+                    {
+                        long wpid = sc0(SYS_FORK);
+                        if (wpid == 0) {
+                            sc1(SYS_CLOSE, x.fd);
+                            close_inherited_hw_fds();
+                            const char *argv[3] = { "/tmp/m11_wifi_up.sh", "resume", NULL };
+                            const char *envp[2] = { "PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL };
+                            sc3(SYS_EXECVE, (long)"/tmp/m11_wifi_up.sh", (long)argv, (long)envp);
+                            sc1(SYS_EXIT, 0);
+                        } else if (wpid > 0) {
+                            sc4(SYS_WAIT4, wpid, 0, 0, 0);
+                        }
+                    }
+
+                    /* Re-map Leica M11-P UI cleanly on top of woken display & re-grab event1 */
+                    pw_off_streak = 0;
+                    fotos_pause_armed = 0;
+                    fotos_clear_pause();
+                    shutter_held = 0;
+                    xev_head = xev_count = 0;
+                    page = PAGE_STATUS;
+                    g_quick_mode = QUICK_NONE;
+                    view_mode = VIEW_PILL; /* Forces enter_full_page() to x11_map + x11_grab_home_keys(1)! */
+                    enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
+                    x11_blit_full(&x);
+                    boot_raises = 0;
+                    now = monotonic_ms();
+                    post_shot_guard_until = now + 2200u; /* Keep Leica UI cleanly on top as di-camera-app finishes waking */
+                    post_shot_next_raise = now + 100u;
+                    last_suspend = suspend_offset(now);
+                    refresh_at = now + 1500u;
+                    pw_poll_due = now + 500u;
+                    continue;
 #endif
-                    break;
                 }
             }
         }
