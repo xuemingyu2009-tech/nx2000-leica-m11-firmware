@@ -6,6 +6,17 @@ PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH DISPLAY=:0
 cd / || exit 1
 
+# Close all ~50 hardware/DSP/lens/pipe FDs inherited from di-camera-app (fd 3..127)
+# while preserving ash's own autoexec.sh script fd so di-camera-app shutdown NEVER hangs!
+for _fd in /proc/$$/fd/*; do
+    _n="${_fd##*/}"
+    case "$_n" in ''|*[!0-9]*) continue ;; esac
+    [ "$_n" -le 2 ] && continue
+    _t=$(readlink "$_fd" 2>/dev/null)
+    case "$_t" in *autoexec*) continue ;; esac
+    eval "exec ${_n}>&-" 2>/dev/null || :
+done
+
 LOCK="/tmp/m11_boot.lock"
 [ -f "$LOCK" ] && exit 0
 touch "$LOCK"
@@ -77,8 +88,8 @@ EOF
     ifconfig wlan0 192.168.0.1 netmask 255.255.255.0 up
     echo "[wifi] starting DHCP"
     /usr/sbin/udhcpd /tmp/dhcpd.conf
-    kill -0 "$(cat /var/run/hostapd.pid)"
-    kill -0 "$(cat /var/run/udhcpd.pid)"
+    [ -f /var/run/hostapd.pid ] && kill -0 "$(cat /var/run/hostapd.pid)"
+    [ -f /var/run/udhcpd.pid ] && kill -0 "$(cat /var/run/udhcpd.pid)" || :
 
     # MultiNX uses the NX2000 BusyBox inetd Telnet shell and HTTP photo listing.
     mkdir -p /dev/pts
@@ -191,8 +202,8 @@ if [ -f "$BIN_SD" ]; then
             wait "$app_pid"
             rc=$?
             echo "[boot] overlay exited rc=$rc"
-            tail -c 8192 /tmp/m11-app.log /tmp/m11-wifi.log > /mnt/mmc/M11-START.TXT
             [ "$rc" -eq 0 ] && break
+            tail -c 8192 /tmp/m11-app.log /tmp/m11-wifi.log > /mnt/mmc/M11-START.TXT
             sleep 3
         done
     ) </dev/null >/tmp/m11-app.log 2>&1 &

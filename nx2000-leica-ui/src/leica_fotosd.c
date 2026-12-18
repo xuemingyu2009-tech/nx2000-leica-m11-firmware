@@ -219,11 +219,6 @@ static int str_equal(const char *a, const char *b) {
     return *a == *b;
 }
 
-static int str_cmp(const char *a, const char *b) {
-    while (*a && *b && *a == *b) { a++; b++; }
-    return (int)(uint8_t)*a - (int)(uint8_t)*b;
-}
-
 static void int_to_str(int v, char *out) {
     char tmp[16];
     int p = 0, neg = 0;
@@ -400,6 +395,8 @@ static void film_custom_looks_save(void) {
 #include "leica_fotos.h"
 
 void fotosd_main(void) {
+    /* Close ALL inherited di-camera-app hardware/DSP/lens/pipe FDs (fd 3..127) */
+    for (int fd = 3; fd < 128; fd++) sc1(SYS_CLOSE, fd);
     /* Exact BusyBox httpd daemonization: fork + parent exits 0 + setsid + chdir("/") + /dev/null stdio */
     long pid = sc0(SYS_FORK);
     if (pid > 0) sc1(SYS_EXIT, 0);

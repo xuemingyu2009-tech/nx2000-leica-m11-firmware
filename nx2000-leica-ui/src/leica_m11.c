@@ -5518,8 +5518,26 @@ static uint32_t mt_isqrt(uint32_t n) {
 }
 #endif
 
+static int nx2000_read_pw_switch(void) {
+#ifdef HOST_PREVIEW
+    return 1;
+#else
+    long fd = sc3(SYS_OPEN, (long)"/sys/devices/platform/d4keys-polled/pw", O_RDONLY, 0);
+    if (fd < 0) return -1;
+    char ch = 0;
+    long n = sc3(SYS_READ, fd, (long)&ch, 1);
+    sc1(SYS_CLOSE, fd);
+    if (n <= 0) return -1;
+    return (ch == '1') ? 1 : (ch == '0' ? 0 : -1);
+#endif
+}
+
 /* ---- Main ---- */
 void arm_main(void) {
+#ifndef HOST_PREVIEW
+    /* Close ALL ~50 hardware/DSP/lens/pipe FDs inherited from di-camera-app (fd 3..127) */
+    for (int fd = 3; fd < 128; fd++) sc1(SYS_CLOSE, fd);
+#endif
     log_msg("[m11] enter arm_main\n");
     X11Conn x;
     int ok = 0;
@@ -5690,9 +5708,11 @@ void arm_main(void) {
     int shot_in_film_page = 0;
     int shutter_held = 0;
     int fotos_pause_armed = 0;
+    int pw_seen_on = 0, pw_off_streak = 0;
     int ev_worker_active = 0;
     uint32_t commit_due = 0, diag_due = 0;
     uint32_t started = monotonic_ms();
+    uint32_t pw_poll_due = started + 500u;
     syscfg_load_and_inject(&st, &menu_writes, started);
     film_sync_qview_hw(&st, &menu_writes, started);
     if (menu_writes.count > 0) flush_menu_writes(&menu_writes, 0, st.mode_val);
@@ -5712,6 +5732,53 @@ void arm_main(void) {
             refresh_at = now;
         }
         last_suspend = slept;
+        /* Poll NX2000 physical power collar switch (/sys/devices/platform/d4keys-polled/pw: 1=ON, 0=OFF).
+         * On switch OFF: release EVIOCGRAB + unmap overlay (so Samsung shutdown logo shows cleanly),
+         * stop leica_fotosd/hostapd/udhcpd/inetd & unload ath6kl_sdio via wlan.sh stop_softap,
+         * and exit 0 cleanly so NX2000 ALWAYS powers off and boots cleanly next time! */
+        if ((int32_t)(now - pw_poll_due) >= 0) {
+            pw_poll_due = now + 150u;
+            int pws = nx2000_read_pw_switch();
+            if (pws == 1) {
+                pw_seen_on = 1;
+                pw_off_streak = 0;
+            } else if (pws == 0 && pw_seen_on) {
+                pw_off_streak++;
+                if (pw_off_streak >= 2) {
+#ifndef HOST_PREVIEW
+                    fotos_set_pause_sec(30u);
+                    x11_grab_home_keys(&x, 0);
+                    x11_unmap(&x, x.wid);
+                    x11_unmap(&x, x.wid_top);
+                    x11_unmap_lv_bot(&x);
+                    if (darkroom_worker > 0) sc2(SYS_KILL, darkroom_worker, 15);
+                    if (exif_worker > 0) sc2(SYS_KILL, exif_worker, 15);
+                    if (state_worker > 0) sc2(SYS_KILL, state_worker, 15);
+                    if (parameter_worker > 0) sc2(SYS_KILL, parameter_worker, 15);
+                    if (shot_worker > 0) sc2(SYS_KILL, shot_worker, 15);
+                    if (mf_worker > 0) sc2(SYS_KILL, mf_worker, 15);
+                    sc1(SYS_CLOSE, x.fd);
+                    close_inherited_hw_fds();
+                    const char *cmd =
+                        "killall -SIGTERM leica_fotosd inetd udhcpd hostapd 2>/dev/null; "
+                        "rm -f /tmp/m11_thmb.tmp /tmp/m11_fotos_pause; "
+                        "timeout -t 4 /usr/bin/wlan.sh stop_softap >/dev/null 2>&1; "
+                        "sync; sleep 2; "
+                        "pw=$(cat /sys/devices/platform/d4keys-polled/pw 2>/dev/null); "
+                        "if [ \"$pw\" = \"0\" ]; then "
+                        "sync; umount -l /mnt/mmc 2>/dev/null; "
+                        "echo 9 > /sys/devices/platform/d4keys-polled/1shot 2>/dev/null; "
+                        "poweroff -f; "
+                        "fi; exit 0";
+                    const char *argv[4] = { "/bin/sh", "-c", cmd, NULL };
+                    const char *envp[2] = { "PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL };
+                    sc3(SYS_EXECVE, (long)"/bin/sh", (long)argv, (long)envp);
+                    sc1(SYS_EXIT, 0);
+#endif
+                    break;
+                }
+            }
+        }
         /* Continuous top-lock + hardware CopyArea repaint during S1/S2 shot window so moving LiveView NEVER peeks through VIEW_FULL */
         if (post_shot_guard_until) {
             if ((int32_t)(now - post_shot_guard_until) >= 0) {
