@@ -116,7 +116,7 @@ struct GalleryHomeView: View {
                                             .font(.system(size: 16.5, weight: .semibold))
                                             .tracking(0.4)
                                             .foregroundColor(.white)
-                                        Text(sync.isConnected ? "已连接" : "未连接")
+                                        Text(sync.connectionStatusText)
                                             .font(.system(size: 13.5, weight: .regular))
                                             .foregroundColor(Color(hex: "7E7E84"))
                                             .lineLimit(1)
@@ -281,10 +281,9 @@ struct CameraTransferSheetView: View {
                     ZStack {
                         Button {
                             if sync.isConnected {
-                                sync.cancelAllTransfers()
-                                sync.isConnected = false
+                                sync.disconnectManually()
                             } else {
-                                Task { await sync.refreshAll(manual: true) }
+                                sync.connectManually()
                             }
                         } label: {
                             HStack(spacing: 8) {

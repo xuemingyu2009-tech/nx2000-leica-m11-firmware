@@ -42,11 +42,27 @@ PLAYGROUND_WIDGET = """
 <div class="pg-dock" id="pgDock">
   <div class="pg-badge"><b>Leica FOTOS 互动体验版</b><br>已连接模拟 LEICA M11（11 张实拍样张 · 6 个外观槽位可写入）<br><span style="color:#7e7e84">点击左侧手机界面任意卡片、照片、编辑或徕卡外观即可体验全部功能。</span></div>
   <button class="pg-btn red" onclick="pgShootNew()">● 模拟按快门拍一张（测试静默传图）</button>
+  <button class="pg-btn" id="pgOffBtn" onclick="pgToggleOffline()">模拟相机离线（测试5秒重连）</button>
   <button class="pg-btn" onclick="openTransferSheet()">打开相机传图面板</button>
   <button class="pg-btn" onclick="openLooksLibrary()">打开徕卡外观槽位库</button>
   <button class="pg-btn" onclick="pgReset()">重置演示槽位与样张</button>
 </div>
 <script>
+let _pgOffline = false;
+async function pgToggleOffline(){
+  try{
+    const r = await fetch('/api/playground/offline', {method:'POST'});
+    const j = await r.json();
+    _pgOffline = !!j.offline;
+    document.getElementById('pgOffBtn').textContent = _pgOffline ? '恢复相机在线（等待5秒自动连回）' : '模拟相机离线（测试5秒重连）';
+    if(_pgOffline){
+      toast('模拟相机已离线 · 将每 5 秒自动尝试重连');
+      pollCamera(false);
+    }else{
+      toast('模拟相机已恢复在线 · 最迟 5 秒内自动连回');
+    }
+  }catch(e){}
+}
 async function pgShootNew(){
   try{
     const r = await fetch('/api/playground/shoot', {method:'POST'});
@@ -124,6 +140,7 @@ class PlaygroundState:
         self.reset()
 
     def reset(self):
+        self.offline = False
         self.slots = _initial_slots()
         self.photos = []
         self.exif_map = {}
@@ -232,6 +249,9 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/info":
+            if STATE.offline:
+                self._send_bytes(503, "application/json", b'{"ok":false,"error":"offline"}')
+                return
             used = sum(1 for s in STATE.slots if s["used"])
             self._send_json({
                 "camera": "LEICA M11",
@@ -388,6 +408,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/playground/reset":
             STATE.reset()
             self._send_json({"ok": True})
+            return
+
+        if path == "/api/playground/offline":
+            STATE.offline = not STATE.offline
+            self._send_json({"ok": True, "offline": STATE.offline})
             return
 
         self._send_bytes(404, "text/plain; charset=utf-8", b"Not found")

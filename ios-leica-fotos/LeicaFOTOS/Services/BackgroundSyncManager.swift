@@ -25,6 +25,8 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
         }
     }
     @Published var isConnected: Bool = false
+    @Published var isConnecting: Bool = false
+    @Published var manualDisconnect: Bool = false
     @Published var cameraInfo: CameraInfo = CameraInfo()
     @Published var cameraPhotos: [CameraPhoto] = []
     @Published var cameraRolls: [FilmRollSummary] = []
@@ -58,6 +60,17 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
     private var lastKnownLatestID: String?
     private var bgTaskID: UIBackgroundTaskIdentifier = .invalid
     private var isInitializedPoll = false
+    private var isPolling = false
+    private var hadDisconnect = false
+
+    static let autoConnectInterval: TimeInterval = 5.0
+
+    var connectionStatusText: String {
+        if isConnected { return "已连接" }
+        if manualDisconnect { return "已手动断开" }
+        if isConnecting { return "正在连接..." }
+        return "未连接 · 每5秒自动重试"
+    }
 
     private let galleryDir: URL
     private let indexFile: URL
@@ -154,24 +167,59 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
         saveLocalIndex()
     }
 
-    // MARK: - Live Polling & Silent Shoot-While-Transfer
+    // MARK: - Live Polling & Auto-Reconnect Every 5 Seconds
     func startLivePolling() {
         pollTimer?.invalidate()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: Self.autoConnectInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 await self?.pollCameraTick()
             }
         }
-        Task { await refreshAll(manual: false) }
+        RunLoop.main.add(timer, forMode: .common)
+        pollTimer = timer
+        Task { await pollCameraTick() }
+    }
+
+    /// Called whenever the iOS app opens or returns to foreground: immediately attempts to connect
+    /// and ensures the 5-second auto-reconnect timer is active.
+    func handleAppBecameActive() {
+        manualDisconnect = false
+        if pollTimer == nil || !(pollTimer?.isValid ?? false) {
+            startLivePolling()
+        } else {
+            Task { await pollCameraTick() }
+        }
+    }
+
+    func disconnectManually() {
+        cancelAllTransfers()
+        manualDisconnect = true
+        isConnected = false
+        isConnecting = false
+        showToast("已断开相机连接")
+    }
+
+    func connectManually() {
+        manualDisconnect = false
+        Task { await refreshAll(manual: true) }
     }
 
     func refreshAll(manual: Bool = true) async {
+        if manual { manualDisconnect = false }
+        if isPolling && !manual { return }
+        isPolling = true
+        isConnecting = !isConnected
+        defer {
+            isPolling = false
+            isConnecting = false
+        }
         do {
             async let infoReq = client.fetchInfo()
             async let photosReq = client.fetchPhotos()
             async let looksReq = client.fetchCameraLooks()
 
             let (info, photosResp, looks) = try await (infoReq, photosReq, looksReq)
+            let wasOffline = !isConnected
             self.cameraInfo = info
             self.cameraPhotos = photosResp.photos
             self.cameraRolls = photosResp.rolls
@@ -188,9 +236,13 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
             }
             if manual {
                 showToast("已同步相机 · \(photosResp.photos.count) 张照片")
+            } else if wasOffline && hadDisconnect {
+                showToast("已自动连接 LEICA M11")
             }
+            hadDisconnect = false
         } catch {
             self.isConnected = false
+            self.hadDisconnect = true
             if manual {
                 showToast("未连接到相机热点 NX2000-ESP32")
             }
@@ -198,16 +250,17 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
     }
 
     private func pollCameraTick() async {
+        guard !manualDisconnect, !isPolling else { return }
+        if !isConnected || !isInitializedPoll {
+            await refreshAll(manual: false)
+            return
+        }
+        isPolling = true
+        defer { isPolling = false }
         do {
             let info = try await client.fetchInfo()
-            let wasOffline = !isConnected
             self.cameraInfo = info
             self.isConnected = true
-
-            if wasOffline || !isInitializedPoll {
-                await refreshAll(manual: false)
-                return
-            }
 
             // Ultra-lightweight incremental check: only fetches shots newer than lastKnownLatestID
             let inc = try await client.fetchPhotos(since: lastKnownLatestID)
@@ -224,6 +277,7 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
             }
         } catch {
             self.isConnected = false
+            self.hadDisconnect = true
         }
     }
 

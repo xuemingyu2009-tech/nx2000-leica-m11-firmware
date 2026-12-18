@@ -720,7 +720,7 @@ input{user-select:text;-webkit-user-select:text}
     <div class="set-row"><span class="set-k">电池电量</span><span class="set-v"><span id="setBat">92%</span><span id="setBatSvg"></span></span></div>
 
     <div class="set-foot">
-      将 iPhone 或 Mac 连接到 <b>NX2000-ESP32</b>（密码 <b>NxEsp32-783264</b>）。ESP32 快门拨盘与 GPS 共用此热点，边拍摄边静默同步照片，并可将徕卡外观无线安装至相机 1–6 号槽位。
+      打开页面即自动尝试连接相机，未连上时每 <b>5 秒</b> 自动重试。将 iPhone 或 Mac 连接到 <b>NX2000-ESP32</b>（密码 <b>NxEsp32-783264</b>），ESP32 快门拨盘与 GPS 共用此热点，边拍摄边静默同步照片，并可将徕卡外观无线安装至相机 1–6 号槽位。
     </div>
   </div>
 </section>
@@ -767,6 +767,11 @@ const ADJ_SPECS = [
 const S = {
   base: (location.protocol === 'file:') ? (localStorage.getItem('leica_host') || 'http://192.168.0.1') : (localStorage.getItem('leica_host_override') || ''),
   connected: false,
+  connecting: false,
+  polling: false,
+  manualDisconnect: false,
+  hadConnectFail: false,
+  pollTimer: null,
   info: {camera:'LEICA M11',ssid:'NX2000-ESP32',lens:'Summilux-M 1:1.4/28 ASPH.',film:'Standard',battery:92,installed_looks:0},
   cameraPhotos: [],
   localPhotos: [],
@@ -939,11 +944,26 @@ async function fetchJSON(path, ms){
   }
 }
 
+function startAutoConnectLoop(){
+  if(S.pollTimer) clearInterval(S.pollTimer);
+  S.pollTimer = setInterval(()=>{
+    if(!S.manualDisconnect) pollCamera(false);
+  }, 5000);
+}
+
 async function pollCamera(manual){
+  if(manual) S.manualDisconnect = false;
+  if(S.polling) return;
+  S.polling = true;
+  if(!S.connected){
+    S.connecting = true;
+    renderHeaderStates();
+  }
   try{
     const info = await fetchJSON('/api/info', 3000);
     const wasOff = !S.connected;
     S.connected = true;
+    S.connecting = false;
     S.info = Object.assign(S.info, info);
 
     if(wasOff || !S.initializedPoll || manual){
@@ -961,6 +981,7 @@ async function pollCamera(manual){
         checkNewPhotos(S.cameraPhotos);
       }
       if(manual) toast('已连接 · SD 卡共 ' + S.cameraPhotos.length + ' 张照片');
+      else if(wasOff && S.hadConnectFail) toast('已自动连接 LEICA M11');
     }else{
       const q = S.lastLatestID ? ('?since=' + encodeURIComponent(S.lastLatestID)) : '';
       const inc = await fetchJSON('/api/photos' + q, 4500);
@@ -971,11 +992,18 @@ async function pollCamera(manual){
         checkNewPhotos(fresh);
       }
     }
+    S.hadConnectFail = false;
     renderAll();
   }catch(e){
     S.connected = false;
+    S.connecting = false;
+    S.hadConnectFail = true;
     renderHeaderStates();
     if(manual) toast('无法连接到相机：' + (S.base || location.origin));
+  }finally{
+    S.polling = false;
+    S.connecting = false;
+    renderHeaderStates();
   }
 }
 
@@ -1068,14 +1096,22 @@ function mergedGallery(){
   return Array.from(map.values());
 }
 
+function connStatusText(){
+  if(S.connected) return '已连接';
+  if(S.manualDisconnect) return '已手动断开';
+  if(S.connecting) return '正在连接...';
+  return '未连接 · 每5秒自动重试';
+}
+
 function renderHeaderStates(){
   const bat = S.info.battery || 92;
-  document.getElementById('homeCamSub').textContent = S.connected ? '已连接' : '未连接';
+  const stTxt = connStatusText();
+  document.getElementById('homeCamSub').textContent = stTxt;
   document.getElementById('homeBatSvg').innerHTML = batSVG(bat, '#7e7e84');
   document.getElementById('txBatPct').textContent = bat + '%';
   document.getElementById('txBatSvg').innerHTML = batSVG(bat, '#8e8e93');
   document.getElementById('discLbl').textContent = S.connected ? '断开连接' : '连接相机';
-  document.getElementById('setConn').textContent = S.connected ? '已连接' : '未连接';
+  document.getElementById('setConn').textContent = stTxt;
   document.getElementById('setConn').style.color = S.connected ? '#fff' : '#8e8e93';
   document.getElementById('setLens').textContent = formatLens(S.info.lens);
   const usedLooks = S.slots.filter(s=>s.used).length || S.info.installed_looks || 0;
@@ -1123,10 +1159,13 @@ function closeTransferSheet(){
 function toggleConnectAction(){
   if(S.connected){
     cancelSyncQueue();
+    S.manualDisconnect = true;
     S.connected = false;
     renderHeaderStates();
     toast('已断开相机连接');
   }else{
+    S.manualDisconnect = false;
+    startAutoConnectLoop();
     pollCamera(true);
   }
 }
@@ -1780,13 +1819,25 @@ function applyCameraHost(){
   }, {passive:true});
 })();
 
-/* ====== BOOT ====== */
+/* ====== BOOT & AUTO-CONNECT EVERY 5 SECONDS ====== */
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState === 'visible'){
+    S.manualDisconnect = false;
+    startAutoConnectLoop();
+    pollCamera(false);
+  }
+});
+window.addEventListener('online', ()=>{
+  S.manualDisconnect = false;
+  startAutoConnectLoop();
+  pollCamera(false);
+});
 (async function boot(){
   await openDB();
   S.localPhotos = await dbGetAll();
   renderAll();
+  startAutoConnectLoop();
   await pollCamera(false);
-  setInterval(()=>pollCamera(false), 3500);
 })();
 </script>
 </body>

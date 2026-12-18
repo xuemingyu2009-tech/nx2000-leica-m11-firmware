@@ -112,9 +112,9 @@ struct SettingsView: View {
                     rowDivider
                     flatRow(title: "连接状态", action: {
                         sync.cameraHost = hostInput
-                        Task { await sync.refreshAll(manual: true) }
+                        sync.connectManually()
                     }) {
-                        Text(sync.isConnected ? "已连接" : "重新连接")
+                        Text(sync.connectionStatusText)
                             .font(.system(size: 15, weight: .regular))
                             .foregroundColor(sync.isConnected ? .white : Color(hex: "8E8E93"))
                     }
@@ -150,7 +150,7 @@ struct SettingsView: View {
                         }
                     }
 
-                    Text("共用热点 NX2000-ESP32 可在保持 ESP32 快门拨盘与 GPS 在线的同时，通过 iOS 后台会话静默同步新拍照片。")
+                    Text("打开 App 即自动尝试连接相机，断开时每 5 秒自动重试。共用热点 NX2000-ESP32 可在保持 ESP32 快门拨盘与 GPS 在线的同时，通过 iOS 后台会话静默同步新拍照片。")
                         .font(.system(size: 12, weight: .regular))
                         .foregroundColor(Color(hex: "7E7E84"))
                         .padding(.horizontal, 16)
