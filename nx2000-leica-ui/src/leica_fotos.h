@@ -18,16 +18,19 @@
 
 #include "leica_fotos_assets.h"
 
-#define FOTOS_STAT_PATH   "/tmp/m11_fotos_stat"
-#define FOTOS_CAM_PATH    "/tmp/m11_fotos_cam"
-#define FOTOS_MAX_ITEMS   131072
-#define FOTOS_MAX_DIRS    64
-#define FOTOS_MAX_ROLLS   1024
-#define FOTOS_MAX_ZIP     32
-#define FOTOS_RAW_HASH_SZ 32768
-#define FOTOS_RAW_MASK    (FOTOS_RAW_HASH_SZ - 1)
-#define FOTOS_SZ_CACHE_SZ 16384
-#define FOTOS_SZ_MASK     (FOTOS_SZ_CACHE_SZ - 1)
+#define FOTOS_STAT_PATH      "/tmp/m11_fotos_stat"
+#define FOTOS_CAM_PATH       "/tmp/m11_fotos_cam"
+#define FOTOS_GATE_PATH      "/tmp/m11_fotos_gate"
+#define FOTOS_FILM_SKIP_PATH "/tmp/m11_film_skip.txt"
+#define FOTOS_MAX_ITEMS      131072
+#define FOTOS_MAX_DIRS       64
+#define FOTOS_MAX_ROLLS      1024
+#define FOTOS_MAX_ZIP        32
+#define FOTOS_RAW_HASH_SZ    32768
+#define FOTOS_RAW_MASK       (FOTOS_RAW_HASH_SZ - 1)
+#define FOTOS_SZ_CACHE_SZ    16384
+#define FOTOS_SZ_MASK        (FOTOS_SZ_CACHE_SZ - 1)
+#define FOTOS_MAX_SKIP       256
 
 typedef struct {
     int      srv_alive;
@@ -47,6 +50,55 @@ static const char *g_fotos_dcim_root = "/mnt/mmc/DCIM";
 /* ============================================================================
  * 1. Camera-Side Live Telemetry & PAGE_FOTOS QR UI (800x480 Leica M11-P Style)
  * ============================================================================ */
+
+static void fotos_write_film_gate(int hold_inc, int dev_roll) {
+#ifndef HOST_PREVIEW
+    static int s_last_hold = -1;
+    static int s_last_dev_roll = -1;
+    if (hold_inc == s_last_hold && dev_roll == s_last_dev_roll) return;
+    s_last_hold = hold_inc;
+    s_last_dev_roll = dev_roll;
+    char buf[64], nb[16];
+    buf[0] = 0;
+    str_cat(buf, "HOLD_INC=", sizeof(buf));
+    str_cat(buf, hold_inc ? "1\nDEV_ROLL=" : "0\nDEV_ROLL=", sizeof(buf));
+    int_to_str(dev_roll > 0 ? dev_roll : 0, nb);
+    str_cat(buf, nb, sizeof(buf));
+    str_cat(buf, "\n", sizeof(buf));
+    long fd = sc3(SYS_OPEN, (long)"/tmp/m11_fotos_gate.tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) {
+        write_all((int)fd, buf, (uint32_t)str_len(buf));
+        sc1(SYS_CLOSE, fd);
+        sc2(SYS_RENAME, (long)"/tmp/m11_fotos_gate.tmp", (long)FOTOS_GATE_PATH);
+    }
+#else
+    (void)hold_inc; (void)dev_roll;
+#endif
+}
+
+static void fotos_record_film_skip(const char *full_jpg_path) {
+#ifndef HOST_PREVIEW
+    if (!full_jpg_path || !full_jpg_path[0]) return;
+    const char *rel = full_jpg_path;
+    for (const char *p = full_jpg_path; *p; p++) {
+        if (p[0] == '/' && p[1] == 'D' && p[2] == 'C' && p[3] == 'I' && p[4] == 'M' && p[5] == '/') {
+            rel = p + 6;
+            break;
+        }
+    }
+    if (!rel[0]) return;
+    char line[72];
+    str_copy(line, rel, sizeof(line) - 2);
+    str_cat(line, "\n", sizeof(line));
+    long fd = sc3(SYS_OPEN, (long)FOTOS_FILM_SKIP_PATH, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd >= 0) {
+        write_all((int)fd, line, (uint32_t)str_len(line));
+        sc1(SYS_CLOSE, fd);
+    }
+#else
+    (void)full_jpg_path;
+#endif
+}
 
 static void fotos_write_cam_meta(const CamState *st) {
 #ifndef HOST_PREVIEW
@@ -237,6 +289,7 @@ static void render_fotos_screen(const CamState *st) {
  * ============================================================================ */
 
 #ifdef HOST_PREVIEW
+#include <stdlib.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -464,16 +517,153 @@ typedef struct {
     uint32_t size;      /* 0=empty */
 } FotosSizeCache;
 
-static char           g_f_dirs[FOTOS_MAX_DIRS][20];
-static int            g_f_dir_cnt = 0;
-static FotosEntry     g_f_items[FOTOS_MAX_ITEMS];
-static FotosRoll      g_f_rolls[FOTOS_MAX_ROLLS];
-static int            g_f_snap_cnt = 0;
-static int            g_f_snap_rcnt = 0;
-static uint8_t        g_f_iobuf[65536];     /* 64KB multipurpose I/O, EXIF & thumb buffer */
-static char           g_f_jsonbuf[524288];  /* 512KB /api/photos paginated JSON buffer */
-static FotosRawSlot   g_f_rawhash[FOTOS_RAW_HASH_SZ];
-static FotosSizeCache g_f_szcache[FOTOS_SZ_CACHE_SZ];
+typedef struct {
+    FotosEntry     items[FOTOS_MAX_ITEMS];
+    FotosRoll      rolls[FOTOS_MAX_ROLLS];
+    char           jsonbuf[524288];  /* 512KB /api/photos paginated JSON buffer */
+    FotosRawSlot   rawhash[FOTOS_RAW_HASH_SZ];
+    FotosSizeCache szcache[FOTOS_SZ_CACHE_SZ];
+    char           skip_ids[FOTOS_MAX_SKIP][56];
+    int            skip_cnt;
+} FotosArena;
+
+static char        g_f_dirs[FOTOS_MAX_DIRS][20];
+static int         g_f_dir_cnt = 0;
+static FotosArena *g_f_arena = NULL;
+static int         g_f_snap_cnt = 0;
+static int         g_f_snap_rcnt = 0;
+static uint8_t     g_f_iobuf[65536];     /* 64KB multipurpose I/O, EXIF & thumb buffer */
+
+#define g_f_items   (g_f_arena->items)
+#define g_f_rolls   (g_f_arena->rolls)
+#define g_f_jsonbuf (g_f_arena->jsonbuf)
+#define g_f_rawhash (g_f_arena->rawhash)
+#define g_f_szcache (g_f_arena->szcache)
+
+/* Allocate 5.8MB FOTOS scan/JSON arena lazily ONLY inside fotos_worker (never bloats parent ELF BSS!) */
+static int fotos_ensure_arena(void) {
+    if (g_f_arena) return 1;
+#ifdef HOST_PREVIEW
+    g_f_arena = (FotosArena *)calloc(1, sizeof(FotosArena));
+    return g_f_arena != NULL;
+#else
+    uint32_t sz = (uint32_t)((sizeof(FotosArena) + 4095u) & ~4095u);
+    long addr = sc6(SYS_MMAP2, 0, (long)sz, 3 /* PROT_READ|PROT_WRITE */, 0x22 /* MAP_PRIVATE|MAP_ANON */, -1, 0);
+    if ((unsigned long)addr >= (unsigned long)-4095L) return 0;
+    g_f_arena = (FotosArena *)addr;
+    return 1;
+#endif
+}
+
+static void fotos_read_gate(int *out_hold_inc, int *out_dev_roll) {
+    int hold = 0, droll = 0;
+    int fd = fotos_open_ro(FOTOS_GATE_PATH);
+    if (fd >= 0) {
+        char buf[128];
+        long n = fotos_read_fd(fd, buf, (uint32_t)(sizeof(buf) - 1));
+        fotos_close_fd(fd);
+        if (n > 0) {
+            buf[n] = 0;
+            for (int i = 0; i < (int)n; i++) {
+                if (i == 0 || buf[i - 1] == '\n') {
+                    if (i + 9 < (int)n && buf[i]=='H' && buf[i+1]=='O' && buf[i+2]=='L' && buf[i+3]=='D' && buf[i+8]=='=') {
+                        hold = (buf[i + 9] == '1') ? 1 : 0;
+                    } else if (i + 9 < (int)n && buf[i]=='D' && buf[i+1]=='E' && buf[i+2]=='V' && buf[i+8]=='=') {
+                        int v = 0;
+                        for (int k = i + 9; k < (int)n && buf[k] >= '0' && buf[k] <= '9'; k++) v = v * 10 + (buf[k] - '0');
+                        droll = v;
+                    }
+                }
+            }
+        }
+    }
+    if (out_hold_inc) *out_hold_inc = hold;
+    if (out_dev_roll) *out_dev_roll = droll;
+}
+
+static void fotos_add_skip_rel(const char *rel) {
+    if (!g_f_arena || !rel || !rel[0]) return;
+    if (g_f_arena->skip_cnt >= FOTOS_MAX_SKIP) return;
+    for (int i = 0; i < g_f_arena->skip_cnt; i++) {
+        if (str_equal(g_f_arena->skip_ids[i], rel)) return;
+    }
+    str_copy(g_f_arena->skip_ids[g_f_arena->skip_cnt++], rel, 56);
+}
+
+static void fotos_load_film_skips(void) {
+    if (!g_f_arena) return;
+    g_f_arena->skip_cnt = 0;
+    /* 1. Session RAM skip list (all frames shot in Film Page during current power cycle) */
+    int fd = fotos_open_ro(FOTOS_FILM_SKIP_PATH);
+    if (fd >= 0) {
+        char buf[4096];
+        long n = fotos_read_fd(fd, buf, (uint32_t)(sizeof(buf) - 1));
+        fotos_close_fd(fd);
+        if (n > 0) {
+            buf[n] = 0;
+            int p = 0;
+            while (p < (int)n) {
+                int s = p;
+                while (p < (int)n && buf[p] != '\n' && buf[p] != '\r') p++;
+                if (p > s) {
+                    char line[56];
+                    int l = p - s;
+                    if (l >= (int)sizeof(line)) l = (int)sizeof(line) - 1;
+                    for (int k = 0; k < l; k++) line[k] = buf[s + k];
+                    line[l] = 0;
+                    fotos_add_skip_rel(line);
+                }
+                while (p < (int)n && (buf[p] == '\n' || buf[p] == '\r')) p++;
+            }
+        }
+    }
+    /* 2. Active un-developed roll frames persisted in /mnt/mmc/M11-ROLL.CFG */
+#ifndef HOST_PREVIEW
+    int rfd = fotos_open_ro("/mnt/mmc/M11-ROLL.CFG");
+    if (rfd >= 0) {
+        char rbuf[3400];
+        long rn = fotos_read_fd(rfd, rbuf, (uint32_t)(sizeof(rbuf) - 1));
+        fotos_close_fd(rfd);
+        if (rn > 0) {
+            rbuf[rn] = 0;
+            int p = 0;
+            while (p < (int)rn) {
+                int s = p;
+                while (p < (int)rn && rbuf[p] != '\n' && rbuf[p] != '\r') p++;
+                if (p - s > 2 && rbuf[s] == 'F' && rbuf[s + 1] == '=') {
+                    int e = s + 2;
+                    while (e < p && rbuf[e] != '|') e++;
+                    char fp[72];
+                    int fl = e - (s + 2);
+                    if (fl > 0) {
+                        if (fl >= (int)sizeof(fp)) fl = (int)sizeof(fp) - 1;
+                        for (int k = 0; k < fl; k++) fp[k] = rbuf[s + 2 + k];
+                        fp[fl] = 0;
+                        const char *rel = fp;
+                        for (const char *q = fp; *q; q++) {
+                            if (q[0]=='/' && q[1]=='D' && q[2]=='C' && q[3]=='I' && q[4]=='M' && q[5]=='/') { rel = q + 6; break; }
+                        }
+                        fotos_add_skip_rel(rel);
+                    }
+                }
+                while (p < (int)rn && (rbuf[p] == '\n' || rbuf[p] == '\r')) p++;
+            }
+        }
+    }
+#endif
+}
+
+static int fotos_is_film_skipped(const char *dir, const char *name) {
+    if (!g_f_arena || g_f_arena->skip_cnt <= 0) return 0;
+    char full[56];
+    str_copy(full, dir, sizeof(full));
+    str_cat(full, "/", sizeof(full));
+    str_cat(full, name, sizeof(full));
+    for (int i = 0; i < g_f_arena->skip_cnt; i++) {
+        if (str_equal(g_f_arena->skip_ids[i], full)) return 1;
+    }
+    return 0;
+}
 
 static void fotos_hash96_str2(const char *a, const char *b, uint32_t *o1, uint32_t *o2, uint32_t *o3) {
     uint32_t h1 = 2166136261u, h2 = 5381u, h3 = 0x9E3779B9u;
@@ -613,6 +803,7 @@ typedef struct {
     uint8_t dir_idx;
     int     cnt;
     int     raw_cnt;
+    int     dev_roll;
 } FileScanCtx;
 
 static int fotos_parse_roll_num(const char *dir, const char *name) {
@@ -642,10 +833,16 @@ static void fotos_collect_files_cb(const char *nm, void *ctx) {
     if (nm[0] == '.' || str_len(nm) >= 27) return;
     if (fotos_str_ci_ends(nm, ".JPG") || fotos_str_ci_ends(nm, ".JPEG")) {
         if (fs->cnt >= FOTOS_MAX_ITEMS) return;
+        const char *dir = g_f_dirs[fs->dir_idx];
+        int rn = fotos_parse_roll_num(dir, nm);
+        /* Hide in-progress developing roll until Darkroom DEVELOP finishes */
+        if (fs->dev_roll > 0 && rn == fs->dev_roll) return;
+        /* Hide raw un-developed camera negatives captured on Film Page */
+        if (rn == 0 && fotos_is_film_skipped(dir, nm)) return;
         FotosEntry *e = &g_f_items[fs->cnt++];
         e->dir_idx = fs->dir_idx;
         e->raw_ext = 0;
-        e->roll = (uint16_t)fotos_parse_roll_num(g_f_dirs[fs->dir_idx], nm);
+        e->roll = (uint16_t)rn;
         str_copy(e->name, nm, sizeof(e->name));
     } else if (fotos_str_ci_ends(nm, ".SRW") || fotos_str_ci_ends(nm, ".DNG")) {
         int nl = str_len(nm);
@@ -716,6 +913,15 @@ static void fotos_read_roll_meta(int roll_num, FotosRoll *r) {
 }
 
 static int fotos_scan_all(int *out_roll_cnt) {
+    if (!fotos_ensure_arena()) {
+        if (out_roll_cnt) *out_roll_cnt = 0;
+        return 0;
+    }
+    int hold_inc = 0, dev_roll = 0;
+    fotos_read_gate(&hold_inc, &dev_roll);
+    (void)hold_inc;
+    fotos_load_film_skips();
+
     g_f_dir_cnt = 0;
     fotos_iter_dir(g_fotos_dcim_root, fotos_collect_dirs_cb, NULL);
     /* Sort DCIM folders descending so highest-numbered folders (e.g. 104PHOTO) come first */
@@ -732,6 +938,7 @@ static int fotos_scan_all(int *out_roll_cnt) {
 
     FileScanCtx fs;
     memset(&fs, 0, sizeof(fs));
+    fs.dev_roll = dev_roll;
     for (int d = 0; d < g_f_dir_cnt; d++) {
         int start_idx = fs.cnt;
         fs.dir_idx = (uint8_t)d;
@@ -1056,13 +1263,8 @@ static void fotos_handle_sync_geo(int cfd, const char *params) {
     int gps_ok = (s_lat[0] != 0 && s_lon[0] != 0);
 
 #ifndef HOST_PREVIEW
-    /* Set NX2000 Linux RAM kernel clock cleanly via SYS_SETTIMEOFDAY (zero NAND writes!) */
-    if (ep >= 1704067200u) {
-        struct { long sec; long usec; } tv;
-        tv.sec = (long)ep;
-        tv.usec = 0;
-        if (sc2(SYS_SETTIMEOFDAY, (long)&tv, 0) == 0) time_ok = 1;
-    }
+    /* NEVER call SYS_SETTIMEOFDAY on NX2000 (jumping live Tizen CLOCK_REALTIME breaks power-off/reboot!).
+     * Instead store phone epoch/tz/GPS strictly in RAM (/tmp/m11_phone_geo.txt) for monotonic EXIF stamping! */
     char out[256];
     out[0] = 0;
     if (ep >= 1704067200u) {
@@ -1117,6 +1319,30 @@ static void fotos_handle_photos(int cfd, const char *qmark) {
     int req_limit = has_lim ? fotos_parse_uint(s_lim) : 0;
     int filter_roll = has_roll ? fotos_parse_uint(s_roll) : 0;
     int is_inc = (since_id[0] != 0 || since_film[0] != 0);
+
+    if (!fotos_ensure_arena()) {
+        const char *e500 = "{\"total\":0,\"photos\":[],\"rolls\":[]}";
+        fotos_send_hdr(cfd, "200 OK", "application/json; charset=utf-8", (uint32_t)str_len(e500), "Cache-Control: no-cache");
+        fotos_sock_send(cfd, e500, (uint32_t)str_len(e500));
+        return;
+    }
+
+    int hold_inc = 0, dev_roll = 0;
+    fotos_read_gate(&hold_inc, &dev_roll);
+    (void)dev_roll;
+    /* Hold incremental auto-sync while shooting on Film Page or running Darkroom DEVELOP;
+     * releases immediately the moment DEVELOP finishes (DR_DONE)! */
+    if (is_inc && hold_inc) {
+        char hold_resp[128], nb[16];
+        hold_resp[0] = 0;
+        str_cat(hold_resp, "{\"total\":", sizeof(hold_resp));
+        fotos_u32_str((uint32_t)g_f_snap_cnt, nb);
+        str_cat(hold_resp, nb, sizeof(hold_resp));
+        str_cat(hold_resp, ",\"offset\":0,\"limit\":500,\"has_more\":false,\"next_offset\":0,\"photos\":[],\"rolls\":[]}", sizeof(hold_resp));
+        fotos_send_hdr(cfd, "200 OK", "application/json; charset=utf-8", (uint32_t)str_len(hold_resp), "Cache-Control: no-cache");
+        fotos_sock_send(cfd, hold_resp, (uint32_t)str_len(hold_resp));
+        return;
+    }
 
     int rcnt = g_f_snap_rcnt;
     int cnt = g_f_snap_cnt;
@@ -1883,8 +2109,7 @@ static void fotos_server_loop(uint16_t port) {
     }
     if (lfd < 0) return;
     fotos_save_stat_file();
-    /* Pre-warm file-size cache once right after bind so first /api/photos returns in <15ms */
-    fotos_scan_all(NULL);
+    /* Keep boot 100% idle on /mnt/mmc; DCIM scan & arena allocation happen lazily on first /api/photos request */
     for (;;) {
         /* Reap any completed download helper children */
         while (sc4(SYS_WAIT4, -1, 0, 1 /* WNOHANG */, 0) > 0) {}

@@ -42,7 +42,6 @@ typedef int int32_t;
 #define SYS_IOCTL 54
 #define SYS_DUP2 63
 #define SYS_GETPPID 64
-#define SYS_SETTIMEOFDAY 79
 #define SYS_MUNMAP 91
 #define SYS_SETPRIORITY 97
 #define SYS_WAIT4 114
@@ -5771,11 +5770,12 @@ void arm_main(void) {
                         if (!g_last_exif_file[0] || str_cmp(rep.stems[ri], g_last_exif_file) > 0) {
                             str_copy(g_last_exif_file, rep.stems[ri], sizeof(g_last_exif_file));
                         }
-                        if (g_film_active_idx > 0 && shot_in_film_page) {
+                        if (shot_in_film_page) {
                             char jpath[64];
                             str_copy(jpath, rep.stems[ri], sizeof(jpath));
                             str_cat(jpath, ".JPG", sizeof(jpath));
-                            roll_record_shot(jpath, &st);
+                            fotos_record_film_skip(jpath);
+                            if (g_film_active_idx > 0) roll_record_shot(jpath, &st);
                         }
                     }
                     shot_in_film_page = 0;
@@ -5791,6 +5791,16 @@ void arm_main(void) {
                 exif_fd = -1;
             }
             exif_worker = 0;
+        }
+        /* Keep Leica FOTOS film/darkroom transfer gate synced in RAM (/tmp/m11_fotos_gate, zero SD writes):
+         * - While on Film/Roll pages or shooting a film frame or running Darkroom DEVELOP -> hold auto-transfer
+         * - The moment DEVELOP finishes (DR_DONE, darkroom_worker == 0) -> immediately release finished roll! */
+        {
+            int gate_dev_roll = (darkroom_worker > 0) ? g_roll_num : 0;
+            int gate_in_film = (view_mode == VIEW_FULL &&
+                                (page == PAGE_FILM || page == PAGE_ROLL || page == PAGE_FILM_SET)) ? 1 : 0;
+            int gate_hold = (gate_dev_roll > 0 || gate_in_film || shot_in_film_page) ? 1 : 0;
+            fotos_write_film_gate(gate_hold, gate_dev_roll);
         }
         /* Poll in-camera Darkroom developing progress pipe non-blockingly & tick live 1s countdown */
         if (darkroom_fd >= 0) {
@@ -7510,6 +7520,7 @@ void arm_main(void) {
 #ifndef HOST_PREVIEW
                     if (darkroom_worker <= 0) {
                         int stk = (g_film_active_idx > 0 && g_film_active_idx < FILM_STOCK_COUNT) ? g_film_active_idx : 1;
+                        fotos_write_film_gate(1, g_roll_num);
                         darkroom_worker = start_darkroom_worker(x.fd, stk, g_roll_num, &darkroom_fd);
                         darkroom_anim_due = now + 220;
                     }
