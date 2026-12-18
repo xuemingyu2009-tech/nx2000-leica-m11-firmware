@@ -70,12 +70,12 @@ static const MFilmLook MFILM_LOOKS[17] = {
     /* 14: Ilford Delta 3200 (pushed night B&W, heavy gritty grain, lifted shadows) */
     { 140, 0, {195,195,195}, {-40,-40,-40}, {14,14,14}, {244,244,244},
       {1000,0,0, 0,1000,0, 0,0,1000}, 1, {34,56,10}, 20, 232, {255,255,255}, 44 },
-    /* 15: CineStill 800T (tungsten cool-teal shadows, signature 2-tier ruby-red halation glow!) */
+    /* 15: CineStill 800T (tungsten cool-teal shadows, physically-scaled 35mm ruby-crimson halation!) */
     { 0, 1020, {185,185,176}, {45,-15,-110}, {5,9,14}, {248,244,240},
-      {970,10,15, 10,1000,25, 15,35,1065}, 0, {0,0,0}, 155, 220, {255,68,8}, 24 },
-    /* 16: CineStill 400T (soft cinema contrast, cool shadows + warm cinema halation) */
+      {970,10,15, 10,1000,25, 15,35,1065}, 0, {0,0,0}, 122, 238, {255,32,6}, 24 },
+    /* 16: CineStill 400T (soft cinema contrast, cool shadows + tighter subtle cinema halation) */
     { 40, 960, {175,175,168}, {-20,0,-50}, {6,9,12}, {248,244,238},
-      {1010,10,0, 5,1000,15, 5,25,1030}, 0, {0,0,0}, 95, 226, {255,68,16}, 20 }
+      {1010,10,0, 5,1000,15, 5,25,1030}, 0, {0,0,0}, 70, 240, {255,44,12}, 20 }
 };
 
 /* 6 User-Installable Leica Looks slots (indices 17..22, synced from iPhone Leica FOTOS App!) */
@@ -694,11 +694,12 @@ static void mfilm_apply_look_rgb(uint8_t *rgb, int w, int h, int stock_idx,
     uint8_t lut[3][256];
     mfilm_build_luts(lk, lut);
 
-    /* Stage 1 (Developer): Extract pre-LUT highlight energy via MAX-pooling + 2-tier halation maps
-     *   - hal_in : tight hot scarlet-orange rim hugging highlight boundaries (radius ~1.2%)
-     *   - hal_out: wide soft ruby-crimson emulsion scatter aura (radius ~4.5%)
+    /* Stage 1 (Developer): Physically-modeled 35mm film base halation (~125um base bounce on 36mm frame)
+     *   - Quadratic highlight energy above hal_thr so ONLY genuinely clipped light sources glow (no wall/curtain bleed)
+     *   - hal_in : tight hot scarlet rim hugging clipped cores (~0.5% frame width, ~12-16px @ 2736px)
+     *   - hal_out: smooth deep ruby-crimson outer scatter (~1.1-1.5% frame width, ~30-40px @ 2736px)
      * Composited AFTER the film tone curve (screen-blended) so dark shadows ignite with genuine
-     * CineStill 800T red halation while clipped white light cores remain crisp pure white! */
+     * CineStill 800T ruby halation while clipped white light cores remain crisp pure white! */
     if (cb) cb(1, 35);
     static uint8_t hal_in[360 * 240];
     static uint8_t hal_out[360 * 240];
@@ -711,7 +712,7 @@ static void mfilm_apply_look_rgb(uint8_t *rgb, int w, int h, int stock_idx,
     if (eff_hal_str > 0 && hw > 1 && hh > 1 && hw * hh <= (int)sizeof(hal_in)) {
         int thr = lk->hal_thr;
         int cell = 1 << hshift;
-        int step = (cell >= 8) ? 2 : 1; /* 16-sample max-pool per cell so small point lights are never missed */
+        int step = (cell >= 8) ? 2 : 1; /* 16-sample pool per cell so crisp point lights are never missed */
         int denom = 256 - thr;
         if (denom < 1) denom = 1;
         for (int y = 0; y < hh; y++) {
@@ -726,24 +727,28 @@ static void mfilm_apply_look_rgb(uint8_t *rgb, int w, int h, int stock_idx,
                         int r = p[0], g = p[1], b = p[2];
                         int mx = (r > g) ? ((r > b) ? r : b) : ((g > b) ? g : b);
                         int lum = (r * 77 + g * 150 + b * 29) >> 8;
-                        int pk = (mx * 2 + lum) / 3;
+                        /* Weight luminance strongly so saturated colored objects never glow — only clipped lights! */
+                        int pk = (mx + lum * 2) / 3;
                         if (pk > max_pk) max_pk = pk;
                     }
                 }
                 int ex = max_pk - thr;
-                hal_in[y * hw + x] = (ex > 0) ? clamp_u8((ex * 255) / denom) : 0;
+                uint8_t val = 0;
+                if (ex > 0) {
+                    int lin = (ex * 255) / denom;
+                    if (lin > 255) lin = 255;
+                    val = (uint8_t)((lin * lin) >> 8); /* Quadratic energy: crisp clipped lights only */
+                }
+                hal_in[y * hw + x] = val;
+                hal_out[y * hw + x] = val;
             }
         }
-        /* Tight inner rim (2 passes r=2) */
-        mfilm_box_blur(hal_in, hal_tmp, hw, hh, 2);
-        mfilm_box_blur(hal_in, hal_tmp, hw, hh, 2);
+        /* Tight inner crimson-scarlet rim (1 pass r=1 from raw mask -> ~10-12px crisp rim @ 2736px) */
+        mfilm_box_blur(hal_in, hal_tmp, hw, hh, 1);
 
-        /* Copy inner rim -> outer aura and spread wide (3 passes r=6 -> smooth Gaussian crimson halo) */
-        int npix = hw * hh;
-        for (int i = 0; i < npix; i++) hal_out[i] = hal_in[i];
-        mfilm_box_blur(hal_out, hal_tmp, hw, hh, 6);
-        mfilm_box_blur(hal_out, hal_tmp, hw, hh, 6);
-        mfilm_box_blur(hal_out, hal_tmp, hw, hh, 6);
+        /* Soft outer deep-ruby emulsion scatter (2 passes r=2 from raw mask -> ~28-32px max radius @ 2736px) */
+        mfilm_box_blur(hal_out, hal_tmp, hw, hh, 2);
+        mfilm_box_blur(hal_out, hal_tmp, hw, hh, 2);
         hal_ready = 1;
     }
 
@@ -753,7 +758,7 @@ static void mfilm_apply_look_rgb(uint8_t *rgb, int w, int h, int stock_idx,
     int gamp = (lk->grain_amp * g_mfilm_grain_pct) / 100;
     int sat  = lk->sat;
     int hr_in = lk->hal_rgb[0], hg_in = lk->hal_rgb[1], hb_in = lk->hal_rgb[2];
-    int hr_out = hr_in, hg_out = hg_in / 3, hb_out = hb_in / 2;
+    int hr_out = hr_in, hg_out = hg_in >> 2, hb_out = hb_in >> 1;
     int cell_mask = (1 << hshift) - 1;
 
     for (int y = 0; y < h; y++) {
@@ -817,7 +822,7 @@ static void mfilm_apply_look_rgb(uint8_t *rgb, int w, int h, int stock_idx,
                               ((ho_r1[hx0] * ifx + ho_r1[hx1] * fx) >> 8) * fy) >> 8;
                     if (gi > 1 || go > 1) {
                         int si = (gi * eff_hal_str) >> 7; if (si > 255) si = 255;
-                        int so = (go * eff_hal_str) >> 6; if (so > 255) so = 255;
+                        int so = (go * eff_hal_str) >> 7; if (so > 255) so = 255;
                         int gr = ((si * hr_in) >> 8) + ((so * hr_out) >> 8);
                         int gg = ((si * hg_in) >> 8) + ((so * hg_out) >> 8);
                         int gb = ((si * hb_in) >> 8) + ((so * hb_out) >> 8);
@@ -827,7 +832,7 @@ static void mfilm_apply_look_rgb(uint8_t *rgb, int w, int h, int stock_idx,
                         /* Screen blend: blooms vividly into dark shadows while preserving crisp white light cores;
                          * on cinema red-halation stocks only, gently suppress blue flare in darker pixels so cool LEDs
                          * glow scarlet-orange instead of magenta, while NEVER yellowing bright overcast daylight skies! */
-                        if (eff_hal_str >= 60 && hr_in > (hb_in << 2) && r < 185 && g < 185 && b < 190) {
+                        if (eff_hal_str >= 60 && hr_in > (hb_in << 2) && r < 205 && g < 205 && b < 210) {
                             b -= (b * gr) >> 9;
                             if (b < 0) b = 0;
                         }
