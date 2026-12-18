@@ -173,14 +173,18 @@ if [ -f "$BIN_SD" ]; then
             "$BIN_TMP" &
             app_pid=$!
             (
-                sleep 8
-                tail -c 8192 /tmp/m11-app.log /tmp/m11-wifi.log > /mnt/mmc/M11-START.TXT
+                sleep 4
+                [ ! -f /tmp/m11_fotos_pause ] && \
+                    tail -c 8192 /tmp/m11-app.log /tmp/m11-wifi.log > /mnt/mmc/M11-START.TXT
             ) </dev/null >/dev/null 2>&1 &
             wait "$app_pid"
             rc=$?
             echo "[boot] overlay exited rc=$rc"
+            # Never touch /mnt/mmc or relaunch during clean exit / SIGTERM / KEY_POWER shutdown!
+            if [ "$rc" -eq 0 ] || [ "$rc" -eq 143 ] || [ "$rc" -eq 137 ] || [ -f /tmp/m11_fotos_pause ]; then
+                break
+            fi
             tail -c 8192 /tmp/m11-app.log /tmp/m11-wifi.log > /mnt/mmc/M11-START.TXT
-            [ "$rc" -eq 0 ] && break
             sleep 3
         done
     ) </dev/null >/tmp/m11-app.log 2>&1 &
