@@ -20,7 +20,7 @@ final class LeicaColorEngine {
     func renderPreview(image: UIImage, adjustments: ColorAdjustments, maxEdge: CGFloat = 1280) -> UIImage {
         guard let baseCI = makeScaledCIImage(from: image, maxEdge: maxEdge) else { return image }
         let outCI = applyPipeline(to: baseCI, adjustments: adjustments)
-        guard let cg = createCGImageLocked(outCI, from: baseCI.extent) else { return image }
+        guard let cg = createCGImageLocked(outCI, from: outCI.extent) else { return image }
         return UIImage(cgImage: cg, scale: 1.0, orientation: .up)
     }
 
@@ -53,15 +53,21 @@ final class LeicaColorEngine {
         return result
     }
 
-    /// Exports full-resolution JPEG preserving original EXIF, M-Mount Lens, and GPS metadata!
+    /// Exports full-resolution JPEG from a local file URL preserving original EXIF, M-Mount Lens, and GPS metadata!
     func exportFullResJPEG(sourceFileURL: URL, adjustments: ColorAdjustments, quality: CGFloat = 0.94) -> Data? {
-        guard let imgSource = CGImageSourceCreateWithURL(sourceFileURL as CFURL, nil),
+        guard let data = try? Data(contentsOf: sourceFileURL) else { return nil }
+        return exportFullResJPEG(sourceData: data, adjustments: adjustments, quality: quality)
+    }
+
+    /// Exports full-resolution JPEG from raw JPEG Data (works for both local files & direct camera edits) preserving 100% EXIF!
+    func exportFullResJPEG(sourceData: Data, adjustments: ColorAdjustments, quality: CGFloat = 0.94) -> Data? {
+        guard let imgSource = CGImageSourceCreateWithData(sourceData as CFData, nil),
               let origProps = CGImageSourceCopyPropertiesAtIndex(imgSource, 0, nil) as? [CFString: Any],
-              let baseCI = CIImage(contentsOf: sourceFileURL, options: [.applyOrientationProperty: true]) else {
+              let baseCI = CIImage(data: sourceData, options: [.applyOrientationProperty: true]) else {
             return nil
         }
         let outCI = applyPipeline(to: baseCI, adjustments: adjustments)
-        guard let cgOut = createCGImageLocked(outCI, from: baseCI.extent) else { return nil }
+        guard let cgOut = createCGImageLocked(outCI, from: outCI.extent) else { return nil }
 
         let outData = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(outData, "public.jpeg" as CFString, 1, nil) else {
@@ -70,6 +76,8 @@ final class LeicaColorEngine {
         var meta = origProps
         meta[kCGImageDestinationLossyCompressionQuality] = quality
         meta[kCGImagePropertyOrientation] = 1 // Already baked via applyOrientationProperty
+        meta[kCGImagePropertyPixelWidth] = cgOut.width
+        meta[kCGImagePropertyPixelHeight] = cgOut.height
         CGImageDestinationAddImage(dest, cgOut, meta as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { return nil }
         return outData as Data
@@ -201,7 +209,60 @@ final class LeicaColorEngine {
             }
         }
 
-        return img.cropped(to: input.extent)
+        // 9. Geometry: 90-deg Rotation, Straighten (with automatic inscribed zoom), and Aspect Crop
+        img = applyGeometry(to: img.cropped(to: input.extent), adjustments: adj)
+        return img
+    }
+
+    private func applyGeometry(to input: CIImage, adjustments adj: ColorAdjustments) -> CIImage {
+        var img = input
+        // Normalize origin to (0,0)
+        if img.extent.origin != .zero {
+            img = img.transformed(by: CGAffineTransform(translationX: -img.extent.origin.x, y: -img.extent.origin.y))
+        }
+
+        // 90-degree clockwise steps
+        let turns = ((adj.rotationQuarterTurns % 4) + 4) % 4
+        if turns != 0 {
+            let rad = -CGFloat(turns) * .pi / 2.0
+            img = img.transformed(by: CGAffineTransform(rotationAngle: rad))
+            img = img.transformed(by: CGAffineTransform(translationX: -img.extent.origin.x, y: -img.extent.origin.y))
+        }
+
+        // Fine straighten (-15..+15 deg) with inscribed scale so zero black triangles appear
+        if abs(adj.straightenDegrees) > 0.05 {
+            let w = img.extent.width
+            let h = img.extent.height
+            let rad = CGFloat(-adj.straightenDegrees) * .pi / 180.0
+            let absRad = abs(rad)
+            let aspect = max(w / max(1, h), h / max(1, w))
+            let zoom = cos(absRad) + sin(absRad) * aspect
+            let cx = w / 2.0
+            let cy = h / 2.0
+            let t = CGAffineTransform(translationX: cx, y: cy)
+                .rotated(by: rad)
+                .scaledBy(x: zoom, y: zoom)
+                .translatedBy(x: -cx, y: -cy)
+            img = img.clampedToExtent().transformed(by: t).cropped(to: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+
+        // Aspect Ratio Center Crop
+        if let targetRatio = adj.cropAspect.ratio {
+            let w = img.extent.width
+            let h = img.extent.height
+            let curRatio = w / max(1, h)
+            var cropRect = CGRect(x: 0, y: 0, width: w, height: h)
+            if curRatio > targetRatio {
+                let newW = h * CGFloat(targetRatio)
+                cropRect = CGRect(x: (w - newW) / 2.0, y: 0, width: newW, height: h)
+            } else {
+                let newH = w / CGFloat(targetRatio)
+                cropRect = CGRect(x: 0, y: (h - newH) / 2.0, width: w, height: newH)
+            }
+            img = img.cropped(to: cropRect.integral)
+            img = img.transformed(by: CGAffineTransform(translationX: -img.extent.origin.x, y: -img.extent.origin.y))
+        }
+        return img
     }
 
     private func applyLook(_ p: LeicaLookPreset, to input: CIImage) -> CIImage {
@@ -247,6 +308,35 @@ final class LeicaColorEngine {
             mono.color = CIColor(red: r, green: g, blue: b)
             mono.intensity = 0.38
             img = mono.outputImage ?? img
+        }
+
+        // Authentic CineStill 800T Red Halation Bloom on bright highlights (matching NX2000 Darkroom)
+        if p.id == "800t" {
+            let ext = img.extent
+            let mat = CIFilter.colorMatrix()
+            mat.inputImage = img
+            // Extract strong highlights (> ~0.78) and map to crimson-orange halation emission
+            mat.rVector = CIVector(x: 2.6, y: 1.8, z: 0.6, w: 0)
+            mat.gVector = CIVector(x: 0.45, y: 0.32, z: 0.10, w: 0)
+            mat.bVector = CIVector(x: 0.08, y: 0.05, z: 0.02, w: 0)
+            mat.biasVector = CIVector(x: -3.85, y: -0.74, z: -0.14, w: 0)
+            if let hiRaw = mat.outputImage {
+                let clamp = CIFilter.colorClamp()
+                clamp.inputImage = hiRaw
+                clamp.minComponents = CIVector(x: 0, y: 0, z: 0, w: 0)
+                clamp.maxComponents = CIVector(x: 1, y: 0.38, z: 0.12, w: 1)
+                if let hiClamped = clamp.outputImage {
+                    let blur = CIFilter.gaussianBlur()
+                    blur.inputImage = hiClamped.clampedToExtent()
+                    blur.radius = Float(max(4.0, min(ext.width, ext.height) * 0.018))
+                    if let bloom = blur.outputImage?.cropped(to: ext) {
+                        let screen = CIFilter.screenBlendMode()
+                        screen.inputImage = bloom
+                        screen.backgroundImage = img
+                        img = screen.outputImage?.cropped(to: ext) ?? img
+                    }
+                }
+            }
         }
         return img
     }

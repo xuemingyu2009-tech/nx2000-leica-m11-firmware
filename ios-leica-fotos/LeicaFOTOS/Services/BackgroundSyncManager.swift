@@ -2,6 +2,8 @@ import Foundation
 import UIKit
 import Photos
 import Combine
+import CoreLocation
+import ImageIO
 
 enum AutoSyncScope: String, CaseIterable, Identifiable {
     case allNew = "全部新拍照片"
@@ -36,16 +38,43 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
     @Published var cameraLooks: [CameraLookSlot] = []
     @Published var localPhotos: [LocalPhoto] = []
 
-    // Silent Auto-Download Settings
+    // Silent Auto-Download & Phone Time/GPS Sync Settings
     @Published var autoSilentDownload: Bool {
         didSet { UserDefaults.standard.set(autoSilentDownload, forKey: "autoSilentDownload") }
     }
     @Published var autoSaveToApplePhotos: Bool {
         didSet { UserDefaults.standard.set(autoSaveToApplePhotos, forKey: "autoSaveToApplePhotos") }
     }
+    @Published var saveToLeicaAlbum: Bool {
+        didSet { UserDefaults.standard.set(saveToLeicaAlbum, forKey: "saveToLeicaAlbum") }
+    }
+    @Published var syncPhoneTimeAndGeoToCamera: Bool {
+        didSet {
+            UserDefaults.standard.set(syncPhoneTimeAndGeoToCamera, forKey: "syncPhoneTimeAndGeoToCamera")
+            if syncPhoneTimeAndGeoToCamera {
+                startLocationUpdatesIfNeeded()
+                Task { await syncPhoneGeoToCamera(manual: false) }
+            }
+        }
+    }
+    @Published var stampGeoAndTimeOnImport: Bool {
+        didSet {
+            UserDefaults.standard.set(stampGeoAndTimeOnImport, forKey: "stampGeoAndTimeOnImport")
+            if stampGeoAndTimeOnImport { startLocationUpdatesIfNeeded() }
+        }
+    }
     @Published var syncScope: AutoSyncScope {
         didSet { UserDefaults.standard.set(syncScope.rawValue, forKey: "syncScope") }
     }
+
+    // Persistent Full-Gallery Favorites (works for both local & SD-card photos)
+    @Published var favoriteIDs: Set<String> = []
+
+    // Live Phone GPS & Camera Clock Sync Telemetry
+    @Published var currentLocation: CLLocation? = nil
+    @Published var locationAuthStatus: CLAuthorizationStatus = .notDetermined
+    @Published var lastGeoSyncDate: Date? = nil
+    @Published var lastGeoSyncSummary: String = "连接相机后自动同步"
 
     // Live Transfer Queue Progress (mirrors Leica FOTOS "Downloading 8 of 24")
     @Published var isTransferring: Bool = false
@@ -55,17 +84,21 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
     @Published var statusToast: String? = nil
 
     let client: LeicaCameraClient
+    private let locationManager = CLLocationManager()
     private var bgSession: URLSession!
     private var bgCompletionHandler: (() -> Void)?
     private var pollTimer: Timer?
     private var activeTaskMap: [Int: CameraPhoto] = [:]
     private var knownRemoteIDs: Set<String> = []
     private var lastKnownLatestID: String?
+    private var lastKnownFilmID: String?
     private var bgTaskID: UIBackgroundTaskIdentifier = .invalid
     private var isInitializedPoll = false
     private var isPolling = false
     private var hadDisconnect = false
     private var nextCameraOffset: Int = 0
+    private var lastGeoPushTime: Date = .distantPast
+    private var lastGeoPushLocation: CLLocation? = nil
 
     static let autoConnectInterval: TimeInterval = 5.0
     static let pageSize: Int = 240
@@ -85,8 +118,12 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
         self.cameraHost = host
         self.autoSilentDownload = UserDefaults.standard.object(forKey: "autoSilentDownload") as? Bool ?? true
         self.autoSaveToApplePhotos = UserDefaults.standard.object(forKey: "autoSaveToApplePhotos") as? Bool ?? true
+        self.saveToLeicaAlbum = UserDefaults.standard.object(forKey: "saveToLeicaAlbum") as? Bool ?? true
+        self.syncPhoneTimeAndGeoToCamera = UserDefaults.standard.object(forKey: "syncPhoneTimeAndGeoToCamera") as? Bool ?? true
+        self.stampGeoAndTimeOnImport = UserDefaults.standard.object(forKey: "stampGeoAndTimeOnImport") as? Bool ?? true
         let rawScope = UserDefaults.standard.string(forKey: "syncScope") ?? AutoSyncScope.allNew.rawValue
         self.syncScope = AutoSyncScope(rawValue: rawScope) ?? .allNew
+        self.favoriteIDs = Set(UserDefaults.standard.stringArray(forKey: "favoriteIDs") ?? [])
         self.client = LeicaCameraClient(baseURLString: host)
 
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -95,6 +132,14 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
         try? FileManager.default.createDirectory(at: galleryDir, withIntermediateDirectories: true)
 
         super.init()
+
+        locationManager.delegate = self
+        locationManager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        locationManager.distanceFilter = 25
+        locationAuthStatus = locationManager.authorizationStatus
+        if syncPhoneTimeAndGeoToCamera || stampGeoAndTimeOnImport {
+            startLocationUpdatesIfNeeded()
+        }
 
         let cfg = URLSessionConfiguration.background(withIdentifier: Self.bgSessionID)
         cfg.isDiscretionary = false
@@ -105,8 +150,63 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
         self.bgSession = URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
 
         loadLocalIndex()
+        for p in localPhotos where p.isFavorite { favoriteIDs.insert(p.id) }
         seedBuiltInSamplesIfEmpty()
         startLivePolling()
+    }
+
+    func startLocationUpdatesIfNeeded() {
+        let st = locationManager.authorizationStatus
+        locationAuthStatus = st
+        if st == .notDetermined {
+            locationManager.requestWhenInUseAuthorization()
+        } else if st == .authorizedWhenInUse || st == .authorizedAlways {
+            locationManager.startUpdatingLocation()
+        }
+    }
+
+    /// Push exact iPhone UTC epoch, local timezone offset, and CoreLocation GPS fix to NX2000 camera.
+    func syncPhoneGeoToCamera(manual: Bool = false) async {
+        guard isConnected else {
+            if manual { showToast("请先连接相机热点 NX2000-ESP32") }
+            return
+        }
+        startLocationUpdatesIfNeeded()
+        let now = Date()
+        let epoch = Int(now.timeIntervalSince1970)
+        let tzMin = TimeZone.current.secondsFromGMT(for: now) / 60
+        let loc = currentLocation
+        do {
+            let resp = try await client.syncGeo(epoch: epoch, tzMinutes: tzMin, location: loc)
+            if resp.ok {
+                lastGeoSyncDate = now
+                lastGeoPushTime = now
+                lastGeoPushLocation = loc
+                let fmt = DateFormatter()
+                fmt.dateFormat = "HH:mm:ss"
+                let tStr = fmt.string(from: now)
+                if let loc, resp.gps_synced == true {
+                    let latS = String(format: "%.4f°%@", abs(loc.coordinate.latitude), loc.coordinate.latitude >= 0 ? "N" : "S")
+                    let lonS = String(format: "%.4f°%@", abs(loc.coordinate.longitude), loc.coordinate.longitude >= 0 ? "E" : "W")
+                    lastGeoSyncSummary = "\(tStr) · \(latS), \(lonS)"
+                    if manual { showToast("已同步时间与位置到相机") }
+                } else {
+                    lastGeoSyncSummary = "\(tStr) · 仅时间（等待定位）"
+                    if manual { showToast("已同步手机时间到相机（暂无 GPS）") }
+                }
+            }
+        } catch {
+            if manual { showToast("同步时间与位置失败") }
+        }
+    }
+
+    func fetchPhotosForRoll(_ roll: Int) async -> [CameraPhoto] {
+        if isConnected {
+            if let resp = try? await client.fetchPhotos(limit: 500, roll: roll), !resp.photos.isEmpty {
+                return resp.photos
+            }
+        }
+        return cameraPhotos.filter { $0.roll == roll }
     }
 
     func setBackgroundCompletionHandler(_ handler: @escaping () -> Void) {
@@ -127,8 +227,9 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
     var allDisplayPhotos: [LocalPhoto] {
         var seen = Set<String>()
         var result: [LocalPhoto] = []
-        for p in localPhotos {
+        for var p in localPhotos {
             if seen.insert(p.id).inserted {
+                p.isFavorite = favoriteIDs.contains(p.id)
                 result.append(p)
             }
         }
@@ -145,13 +246,24 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
                     lens: cp.lens,
                     rawRemotePath: cp.raw,
                     savedToApplePhotos: false,
-                    isFavorite: false,
+                    isFavorite: favoriteIDs.contains(cp.id),
                     downloadedAt: Date.distantPast,
                     exif: nil
                 ))
             }
         }
         return result
+    }
+
+    func filteredPhotos(for filter: GalleryFilter) -> [LocalPhoto] {
+        let all = allDisplayPhotos
+        switch filter {
+        case .all: return all
+        case .camera: return all.filter { $0.roll == 0 }
+        case .film: return all.filter { $0.roll > 0 }
+        case .favorites: return all.filter { favoriteIDs.contains($0.id) }
+        case .downloaded: return all.filter { hasLocalFile(for: $0) }
+        }
     }
 
     func isDownloaded(_ photoID: String) -> Bool {
@@ -278,13 +390,21 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
                 saveLocalIndex()
             }
 
-            // Record baseline IDs on first connect so silent download only grabs newly captured shots
+            // Record baseline IDs (both camera shots and developed film prints) so silent download grabs newly captured or developed photos
+            let topCamID = photosResp.photos.first(where: { !$0.isFilmPrint })?.id
+            let topFilmID = photosResp.rolls.first?.cover ?? photosResp.photos.first(where: { $0.isFilmPrint })?.id
             if !isInitializedPoll {
                 isInitializedPoll = true
                 knownRemoteIDs = Set(photosResp.photos.map { $0.id })
-                lastKnownLatestID = photosResp.photos.first?.id
+                lastKnownLatestID = topCamID
+                lastKnownFilmID = topFilmID
             } else {
+                if let c = topCamID { lastKnownLatestID = c }
+                if let f = topFilmID { lastKnownFilmID = f }
                 checkAndEnqueueNewShots(photosResp.photos)
+            }
+            if syncPhoneTimeAndGeoToCamera {
+                Task { await syncPhoneGeoToCamera(manual: false) }
             }
             if manual {
                 showToast("已同步相机 · 共 \(self.cameraTotalCount) 张照片")
@@ -314,22 +434,50 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
             self.cameraInfo = info
             self.isConnected = true
 
-            // Ultra-lightweight incremental check: only fetches shots newer than lastKnownLatestID
-            let inc = try await client.fetchPhotos(since: lastKnownLatestID)
+            // Dual-channel incremental check: detects BOTH newly shot camera JPGs AND newly developed 100MFILM rolls!
+            let inc = try await client.fetchPhotos(since: lastKnownLatestID, sinceFilm: lastKnownFilmID)
             if let tot = inc.total, tot > 0 {
                 cameraTotalCount = max(tot, cameraPhotos.count)
             }
+            if !inc.rolls.isEmpty {
+                cameraRolls = inc.rolls
+                if let newestCover = inc.rolls.first?.cover {
+                    lastKnownFilmID = newestCover
+                }
+            }
             if !inc.photos.isEmpty {
-                // Prepend newly captured shots to live SD listing and advance nextCameraOffset
                 let existingSet = Set(cameraPhotos.map { $0.id })
                 let brandNew = inc.photos.filter { !existingSet.contains($0.id) }
                 if !brandNew.isEmpty {
-                    cameraPhotos.insert(contentsOf: brandNew, at: 0)
-                    nextCameraOffset += brandNew.count
+                    let newCam = brandNew.filter { !$0.isFilmPrint }
+                    let newFilm = brandNew.filter { $0.isFilmPrint }
+                    if !newCam.isEmpty {
+                        cameraPhotos.insert(contentsOf: newCam, at: 0)
+                        nextCameraOffset += newCam.count
+                        lastKnownLatestID = newCam.first?.id
+                    }
+                    if !newFilm.isEmpty {
+                        // Insert newly developed film prints right ahead of existing film prints
+                        if let filmPos = cameraPhotos.firstIndex(where: { $0.isFilmPrint }) {
+                            cameraPhotos.insert(contentsOf: newFilm, at: filmPos)
+                        } else {
+                            cameraPhotos.append(contentsOf: newFilm)
+                        }
+                        nextCameraOffset += newFilm.count
+                        lastKnownFilmID = newFilm.first?.id
+                    }
                     cameraTotalCount = max(cameraTotalCount, cameraPhotos.count)
-                    if !inc.rolls.isEmpty { cameraRolls = inc.rolls }
-                    lastKnownLatestID = cameraPhotos.first?.id
                     checkAndEnqueueNewShots(brandNew)
+                }
+            }
+            // Periodically refresh camera time/GPS every 60s or when moved >50m
+            if syncPhoneTimeAndGeoToCamera {
+                let elapsed = Date().timeIntervalSince(lastGeoPushTime)
+                let moved = (currentLocation != nil && lastGeoPushLocation != nil)
+                    ? (currentLocation!.distance(from: lastGeoPushLocation!) > 50)
+                    : (currentLocation != nil && lastGeoPushLocation == nil)
+                if elapsed > 60 || moved {
+                    Task { await syncPhoneGeoToCamera(manual: false) }
                 }
             }
         } catch {
@@ -440,25 +588,185 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
         }
     }
 
-    // MARK: - Save Directly to iPhone Photos ("Leica M11-P" Album)
+    // MARK: - Lossless EXIF Timestamp & GPS Injection + Dedicated "Leica M11" Apple Photos Album
+    func stampMetadataOnImport(
+        jpegData: Data,
+        fallbackDate: Date = Date(),
+        fallbackLocation: CLLocation? = nil
+    ) -> (data: Data, creationDate: Date?, location: CLLocation?) {
+        let locFallback = fallbackLocation ?? currentLocation
+        guard let src = CGImageSourceCreateWithData(jpegData as CFData, nil) else {
+            return (jpegData, stampGeoAndTimeOnImport ? fallbackDate : nil, stampGeoAndTimeOnImport ? locFallback : nil)
+        }
+        let origProps = (CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any]) ?? [:]
+        var exif = (origProps[kCGImagePropertyExifDictionary] as? [CFString: Any]) ?? [:]
+        var tiff = (origProps[kCGImagePropertyTIFFDictionary] as? [CFString: Any]) ?? [:]
+        var gps = (origProps[kCGImagePropertyGPSDictionary] as? [CFString: Any]) ?? [:]
+
+        let exifFmt = DateFormatter()
+        exifFmt.locale = Locale(identifier: "en_US_POSIX")
+        exifFmt.dateFormat = "yyyy:MM:dd HH:mm:ss"
+
+        var resolvedDate: Date? = nil
+        if let dtStr = (exif[kCGImagePropertyExifDateTimeOriginal] as? String) ?? (tiff[kCGImagePropertyTIFFDateTime] as? String),
+           let parsed = exifFmt.date(from: dtStr) {
+            let yr = Calendar.current.component(.year, from: parsed)
+            if yr >= 2020 { resolvedDate = parsed }
+        }
+
+        var resolvedLocation: CLLocation? = nil
+        if let lat = gps[kCGImagePropertyGPSLatitude] as? Double,
+           let lon = gps[kCGImagePropertyGPSLongitude] as? Double,
+           (lat != 0 || lon != 0) {
+            let latRef = (gps[kCGImagePropertyGPSLatitudeRef] as? String) ?? "N"
+            let lonRef = (gps[kCGImagePropertyGPSLongitudeRef] as? String) ?? "E"
+            let signedLat = latRef.uppercased() == "S" ? -abs(lat) : abs(lat)
+            let signedLon = lonRef.uppercased() == "W" ? -abs(lon) : abs(lon)
+            resolvedLocation = CLLocation(latitude: signedLat, longitude: signedLon)
+        }
+
+        var needsRewrite = false
+        if stampGeoAndTimeOnImport {
+            if resolvedDate == nil {
+                let dtStr = exifFmt.string(from: fallbackDate)
+                exif[kCGImagePropertyExifDateTimeOriginal] = dtStr
+                exif[kCGImagePropertyExifDateTimeDigitized] = dtStr
+                tiff[kCGImagePropertyTIFFDateTime] = dtStr
+                resolvedDate = fallbackDate
+                needsRewrite = true
+            }
+            if resolvedLocation == nil, let loc = locFallback, loc.horizontalAccuracy >= 0 {
+                let utcTimeFmt = DateFormatter()
+                utcTimeFmt.locale = Locale(identifier: "en_US_POSIX")
+                utcTimeFmt.timeZone = TimeZone(secondsFromGMT: 0)
+                utcTimeFmt.dateFormat = "HH:mm:ss"
+                let utcDateFmt = DateFormatter()
+                utcDateFmt.locale = Locale(identifier: "en_US_POSIX")
+                utcDateFmt.timeZone = TimeZone(secondsFromGMT: 0)
+                utcDateFmt.dateFormat = "yyyy:MM:dd"
+
+                gps[kCGImagePropertyGPSLatitude] = abs(loc.coordinate.latitude)
+                gps[kCGImagePropertyGPSLatitudeRef] = loc.coordinate.latitude >= 0 ? "N" : "S"
+                gps[kCGImagePropertyGPSLongitude] = abs(loc.coordinate.longitude)
+                gps[kCGImagePropertyGPSLongitudeRef] = loc.coordinate.longitude >= 0 ? "E" : "W"
+                gps[kCGImagePropertyGPSAltitude] = abs(loc.altitude)
+                gps[kCGImagePropertyGPSAltitudeRef] = loc.altitude >= 0 ? 0 : 1
+                gps[kCGImagePropertyGPSTimeStamp] = utcTimeFmt.string(from: loc.timestamp)
+                gps[kCGImagePropertyGPSDateStamp] = utcDateFmt.string(from: loc.timestamp)
+                resolvedLocation = loc
+                needsRewrite = true
+            }
+        }
+
+        guard needsRewrite,
+              let uti = CGImageSourceGetType(src) else {
+            return (jpegData, resolvedDate, resolvedLocation)
+        }
+        let outData = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(outData, uti, 1, nil) else {
+            return (jpegData, resolvedDate, resolvedLocation)
+        }
+        var patch: [CFString: Any] = [
+            kCGImagePropertyExifDictionary: exif,
+            kCGImagePropertyTIFFDictionary: tiff
+        ]
+        if !gps.isEmpty {
+            patch[kCGImagePropertyGPSDictionary] = gps
+        }
+        // Lossless metadata rewrite without recompressing JPEG pixels!
+        if CGImageDestinationCopyImageSource(dest, src, patch as CFDictionary, nil) {
+            return (outData as Data, resolvedDate, resolvedLocation)
+        }
+        return (jpegData, resolvedDate, resolvedLocation)
+    }
+
     func saveDataToApplePhotos(_ jpegData: Data, completion: ((Bool) -> Void)? = nil) {
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+        let stamped = stampMetadataOnImport(jpegData: jpegData, fallbackDate: Date(), fallbackLocation: currentLocation)
+        let wantAlbum = saveToLeicaAlbum
+        let reqLevel: PHAccessLevel = wantAlbum ? .readWrite : .addOnly
+
+        PHPhotoLibrary.requestAuthorization(for: reqLevel) { status in
             guard status == .authorized || status == .limited else {
-                DispatchQueue.main.async { completion?(false) }
+                // Fallback to addOnly if readWrite denied
+                if reqLevel == .readWrite {
+                    PHPhotoLibrary.requestAuthorization(for: .addOnly) { addStatus in
+                        guard addStatus == .authorized || addStatus == .limited else {
+                            DispatchQueue.main.async { completion?(false) }
+                            return
+                        }
+                        self.performAssetSave(data: stamped.data, date: stamped.creationDate, location: stamped.location, album: nil, completion: completion)
+                    }
+                } else {
+                    DispatchQueue.main.async { completion?(false) }
+                }
                 return
             }
-            PHPhotoLibrary.shared().performChanges({
-                let req = PHAssetCreationRequest.forAsset()
-                req.addResource(with: .photo, data: jpegData, options: nil)
-            }) { ok, _ in
-                DispatchQueue.main.async { completion?(ok) }
+
+            if wantAlbum && status == .authorized {
+                self.findOrCreateLeicaAlbum { album in
+                    self.performAssetSave(data: stamped.data, date: stamped.creationDate, location: stamped.location, album: album, completion: completion)
+                }
+            } else {
+                self.performAssetSave(data: stamped.data, date: stamped.creationDate, location: stamped.location, album: nil, completion: completion)
             }
         }
     }
 
-    func toggleFavorite(_ localID: String) {
-        if let idx = localPhotos.firstIndex(where: { $0.id == localID }) {
-            localPhotos[idx].isFavorite.toggle()
+    private nonisolated func findOrCreateLeicaAlbum(completion: @escaping (PHAssetCollection?) -> Void) {
+        let title = "Leica M11"
+        let opts = PHFetchOptions()
+        opts.predicate = NSPredicate(format: "title = %@", title)
+        if let existing = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: opts).firstObject {
+            completion(existing)
+            return
+        }
+        var placeholder: PHObjectPlaceholder?
+        PHPhotoLibrary.shared().performChanges({
+            placeholder = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title).placeholderForCreatedAssetCollection
+        }) { ok, _ in
+            if ok, let lid = placeholder?.localIdentifier,
+               let created = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [lid], options: nil).firstObject {
+                completion(created)
+            } else {
+                completion(nil)
+            }
+        }
+    }
+
+    private nonisolated func performAssetSave(
+        data: Data,
+        date: Date?,
+        location: CLLocation?,
+        album: PHAssetCollection?,
+        completion: ((Bool) -> Void)?
+    ) {
+        PHPhotoLibrary.shared().performChanges({
+            let req = PHAssetCreationRequest.forAsset()
+            req.addResource(with: .photo, data: data, options: nil)
+            if let date { req.creationDate = date }
+            if let location { req.location = location }
+            if let album, let ph = req.placeholderForCreatedAsset,
+               let albumReq = PHAssetCollectionChangeRequest(for: album) {
+                albumReq.addAssets([ph] as NSArray)
+            }
+        }) { ok, _ in
+            DispatchQueue.main.async { completion?(ok) }
+        }
+    }
+
+    func isFavorite(_ photoID: String) -> Bool {
+        favoriteIDs.contains(photoID)
+    }
+
+    func toggleFavorite(_ photoID: String) {
+        if favoriteIDs.contains(photoID) {
+            favoriteIDs.remove(photoID)
+        } else {
+            favoriteIDs.insert(photoID)
+        }
+        UserDefaults.standard.set(Array(favoriteIDs), forKey: "favoriteIDs")
+        if let idx = localPhotos.firstIndex(where: { $0.id == photoID }) {
+            localPhotos[idx].isFavorite = favoriteIDs.contains(photoID)
             saveLocalIndex()
         }
     }
@@ -547,17 +855,38 @@ extension BackgroundSyncManager: URLSessionDownloadDelegate {
 
         Task { @MainActor in
             let meta = self.activeTaskMap.removeValue(forKey: tid)
-            if moved, let data = jpgData {
+            if moved, let rawData = jpgData {
                 let id = meta?.id ?? remoteID
                 let name = meta?.name ?? (remoteID.split(separator: "/").last.map(String.init) ?? safeFN)
+                let stamped = self.stampMetadataOnImport(jpegData: rawData, fallbackDate: Date(), fallbackLocation: self.currentLocation)
+                let data = stamped.data
+                if data.count != rawData.count {
+                    try? data.write(to: dst, options: .atomic)
+                }
                 var exif: PhotoEXIF? = nil
                 if let ex = try? await self.client.fetchEXIF(for: id) { exif = ex }
+                if self.stampGeoAndTimeOnImport {
+                    var ex = exif ?? PhotoEXIF()
+                    if let dt = stamped.creationDate {
+                        let df = DateFormatter()
+                        df.dateFormat = "yyyy-MM-dd HH:mm"
+                        if ex.date.isEmpty || ex.date.hasPrefix("2017") {
+                            ex.date = df.string(from: dt)
+                        }
+                    }
+                    if ex.gps.isEmpty, let loc = stamped.location {
+                        ex.gps = String(format: "%.4f %@, %.4f %@",
+                                        abs(loc.coordinate.latitude), loc.coordinate.latitude >= 0 ? "N" : "S",
+                                        abs(loc.coordinate.longitude), loc.coordinate.longitude >= 0 ? "E" : "W")
+                    }
+                    exif = ex
+                }
 
                 let entry = LocalPhoto(
                     id: id, name: name, localFilename: safeFN, size: data.count,
-                    roll: meta?.roll ?? 0, film: meta?.film, date: meta?.date ?? exif?.date,
+                    roll: meta?.roll ?? 0, film: meta?.film, date: exif?.date.isEmpty == false ? exif?.date : meta?.date,
                     lens: meta?.lens ?? exif?.lens, rawRemotePath: meta?.raw,
-                    savedToApplePhotos: self.autoSaveToApplePhotos, isFavorite: false,
+                    savedToApplePhotos: self.autoSaveToApplePhotos, isFavorite: self.favoriteIDs.contains(id),
                     downloadedAt: Date(), exif: exif
                 )
                 self.localPhotos.removeAll(where: { $0.id == id })
@@ -594,6 +923,37 @@ extension BackgroundSyncManager: URLSessionDownloadDelegate {
         Task { @MainActor in
             self.bgCompletionHandler?()
             self.bgCompletionHandler = nil
+        }
+    }
+}
+
+// MARK: - CLLocationManagerDelegate (Live iPhone GPS for Camera Sync & Import Geotagging)
+extension BackgroundSyncManager: CLLocationManagerDelegate {
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let st = manager.authorizationStatus
+        Task { @MainActor in
+            self.locationAuthStatus = st
+            if st == .authorizedWhenInUse || st == .authorizedAlways {
+                manager.startUpdatingLocation()
+                if self.isConnected && self.syncPhoneTimeAndGeoToCamera {
+                    await self.syncPhoneGeoToCamera(manual: false)
+                }
+            }
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let latest = locations.last, latest.horizontalAccuracy >= 0 && latest.horizontalAccuracy < 1000 else { return }
+        Task { @MainActor in
+            let prev = self.currentLocation
+            self.currentLocation = latest
+            if self.isConnected && self.syncPhoneTimeAndGeoToCamera {
+                let firstFix = (self.lastGeoPushLocation == nil)
+                let movedFar = prev.map { latest.distance(from: $0) > 50 } ?? true
+                if firstFix || movedFar {
+                    await self.syncPhoneGeoToCamera(manual: false)
+                }
+            }
         }
     }
 }

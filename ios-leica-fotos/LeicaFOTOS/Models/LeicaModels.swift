@@ -267,6 +267,42 @@ struct LeicaLookPreset: Identifiable, Equatable, Hashable {
     ]
 }
 
+struct SyncGeoResponse: Codable {
+    var ok: Bool
+    var time_synced: Bool?
+    var gps_synced: Bool?
+}
+
+enum GalleryFilter: String, CaseIterable, Identifiable {
+    case all = "全部"
+    case camera = "原片"
+    case film = "胶卷"
+    case favorites = "收藏"
+    case downloaded = "已下载"
+    var id: String { rawValue }
+}
+
+enum CropAspect: String, CaseIterable, Identifiable {
+    case original = "原比例"
+    case r32 = "3:2"
+    case r43 = "4:3"
+    case r45 = "4:5"
+    case r11 = "1:1"
+    case r169 = "16:9"
+    var id: String { rawValue }
+
+    var ratio: Double? {
+        switch self {
+        case .original: return nil
+        case .r32: return 3.0 / 2.0
+        case .r43: return 4.0 / 3.0
+        case .r45: return 4.0 / 5.0
+        case .r11: return 1.0
+        case .r169: return 16.0 / 9.0
+        }
+    }
+}
+
 // MARK: - Simple Color Grading Adjustments
 struct ColorAdjustments: Equatable {
     var lookID: String? = nil
@@ -281,11 +317,15 @@ struct ColorAdjustments: Equatable {
     var tint: Double = 0.0            // -50..+50
     var vignette: Double = 0.0        // 0..100
     var sharpen: Double = 0.0         // 0..100
+    var cropAspect: CropAspect = .original
+    var rotationQuarterTurns: Int = 0 // 0, 1, 2, 3 (90 deg clockwise steps)
+    var straightenDegrees: Double = 0.0 // -15..+15 deg
 
     var isDefault: Bool {
         lookID == nil && grain == 0 && exposure == 0 && contrast == 0 &&
         highlights == 0 && shadows == 0 && saturation == 0 &&
-        warmth == 0 && tint == 0 && vignette == 0 && sharpen == 0
+        warmth == 0 && tint == 0 && vignette == 0 && sharpen == 0 &&
+        cropAspect == .original && rotationQuarterTurns == 0 && abs(straightenDegrees) < 0.01
     }
 }
 

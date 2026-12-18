@@ -40,12 +40,14 @@ PLAYGROUND_WIDGET = """
 @media(max-width:779px){.pg-dock{display:none}}
 </style>
 <div class="pg-dock" id="pgDock">
-  <div class="pg-badge"><b>Leica FOTOS 互动体验版</b><br>已连接模拟 LEICA M11（11 张实拍样张 · 6 个外观槽位可写入）<br><span style="color:#7e7e84">点击左侧手机界面任意卡片、照片、编辑或徕卡外观即可体验全部功能。</span></div>
+  <div class="pg-badge"><b>Leica FOTOS 互动体验版</b><br>已连接模拟 LEICA M11（11 张实拍样张 · 2 卷暗房胶卷 · 实时校时定位）<br><span style="color:#7e7e84">点击左侧手机界面图库筛选、胶卷分卷、徕卡色彩或传图面板即可体验全部功能。</span></div>
   <button class="pg-btn red" onclick="pgShootNew()">● 模拟按快门拍一张（测试静默传图）</button>
+  <button class="pg-btn" onclick="openLooksLibrary()">打开徕卡色彩（胶片盒风格）</button>
+  <button class="pg-btn" onclick="setGalleryFilter('film')">查看暗房胶卷分卷视图</button>
+  <button class="pg-btn" onclick="syncPhoneGeoToCamera(true)">同步手机时间与定位到相机</button>
   <button class="pg-btn" id="pgOffBtn" onclick="pgToggleOffline()">模拟相机离线（测试5秒重连）</button>
   <button class="pg-btn" onclick="openTransferSheet()">打开相机传图面板</button>
-  <button class="pg-btn" onclick="openLooksLibrary()">打开徕卡外观槽位库</button>
-  <button class="pg-btn" onclick="pgReset()">重置演示槽位与样张</button>
+  <button class="pg-btn" onclick="pgReset()">重置演示状态</button>
 </div>
 <script>
 let _pgOffline = false;
@@ -89,9 +91,10 @@ async function pgReset(){
     S.initializedPoll = false;
     S.knownIDs.clear();
     S.lastLatestID = '';
+    S.lastFilmID = '';
     await pollCamera(false);
     renderAll();
-    toast('已重置模拟相机状态（11 张样张 · 3 个默认槽位）');
+    toast('已重置模拟相机状态（11 张样张 · 2 卷胶卷）');
   }catch(e){}
 }
 </script>
@@ -124,14 +127,14 @@ PHOTO_SPECS = [
     ("104PHOTO/L1000811.JPG", "hero_mountain.jpg", 0, "Leica Classic", "Summilux-M 28mm f/1.4", "2026-12-18 09:42", "f/2.0", "1/1000s", "100", "28mm", "中国 · 川西雪山", "104PHOTO/L1000811.SRW"),
     ("104PHOTO/L1000810.JPG", "nx_house.jpg", 0, "Leica Brass", "Summicron-M 35mm f/2", "2026-12-18 09:18", "f/2.8", "1/500s", "200", "35mm", "中国 · 上海武康路", "104PHOTO/L1000810.SRW"),
     ("100MFILM/R018_009.JPG", "gal_01.jpg", 18, "Kodak Gold 200", "Summilux-M 28mm f/1.4", "2026-12-17 17:45", "f/1.4", "1/250s", "200", "28mm", "中国 · 上海外滩", ""),
-    ("100MFILM/R018_008.JPG", "gal_02.jpg", 18, "CineStill 800T", "Noctilux-M 50mm f/1.2", "2026-12-17 20:15", "f/1.2", "1/60s", "800", "50mm", "日本 · 东京涩谷", ""),
-    ("100MFILM/R018_007.JPG", "gal_03.jpg", 18, "Leica Selenium", "Summicron-M 35mm f/2", "2026-12-17 16:30", "f/4.0", "1/500s", "400", "35mm", "中国 · 杭州西湖", ""),
+    ("100MFILM/R018_008.JPG", "gal_02.jpg", 18, "Kodak Gold 200", "Noctilux-M 50mm f/1.2", "2026-12-17 20:15", "f/1.2", "1/60s", "200", "50mm", "中国 · 上海武康路", ""),
+    ("100MFILM/R018_007.JPG", "gal_03.jpg", 18, "Kodak Gold 200", "Summicron-M 35mm f/2", "2026-12-17 16:30", "f/4.0", "1/500s", "200", "35mm", "中国 · 杭州西湖", ""),
     ("104PHOTO/L1000806.JPG", "gal_04.jpg", 0, "Leica Contemporary", "Summilux-M 28mm f/1.4", "2026-12-17 15:10", "f/2.0", "1/640s", "100", "28mm", "中国 · 上海静安", "104PHOTO/L1000806.SRW"),
-    ("100MFILM/R018_005.JPG", "gal_05.jpg", 18, "Kodak Portra 400", "Noctilux-M 50mm f/1.2", "2026-12-16 14:22", "f/1.4", "1/320s", "400", "50mm", "中国 · 北京故宫", ""),
+    ("100MFILM/R017_003.JPG", "gal_05.jpg", 17, "CineStill 800T", "Noctilux-M 50mm f/1.2", "2026-12-16 21:22", "f/1.4", "1/60s", "800", "50mm", "日本 · 东京涩谷", ""),
     ("104PHOTO/L1000804.JPG", "gal_06.jpg", 0, "Leica Chrome", "Elmarit-M 90mm f/2.8", "2026-12-16 11:08", "f/2.8", "1/1000s", "100", "90mm", "中国 · 苏州平江路", ""),
     ("104PHOTO/L1000803.JPG", "gal_07.jpg", 0, "Leica Eternal", "Summicron-M 35mm f/2", "2026-12-15 18:05", "f/2.0", "1/125s", "400", "35mm", "中国 · 成都宽窄巷子", ""),
-    ("100MFILM/R018_002.JPG", "gal_08.jpg", 18, "Leica Blue", "Summilux-M 28mm f/1.4", "2026-12-15 16:40", "f/5.6", "1/250s", "200", "28mm", "日本 · 京都鸭川", ""),
-    ("100MFILM/R018_001.JPG", "gal_09.jpg", 18, "Leica Sepia", "Summicron-M 35mm f/2", "2026-12-15 09:55", "f/2.8", "1/500s", "100", "35mm", "中国 · 上海法租界", ""),
+    ("100MFILM/R017_002.JPG", "gal_08.jpg", 17, "CineStill 800T", "Summilux-M 28mm f/1.4", "2026-12-16 20:40", "f/2.0", "1/125s", "800", "28mm", "日本 · 京都鸭川", ""),
+    ("100MFILM/R017_001.JPG", "gal_09.jpg", 17, "CineStill 800T", "Summicron-M 35mm f/2", "2026-12-16 19:55", "f/2.8", "1/125s", "800", "35mm", "日本 · 大阪道顿堀", ""),
 ]
 
 
@@ -268,14 +271,31 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/photos":
             since = (qs.get("since") or [""])[0]
+            since_film = (qs.get("since_film") or [""])[0]
+            roll_param = int((qs.get("roll") or ["0"])[0] or "0")
             offset = int((qs.get("offset") or ["0"])[0] or "0")
             limit = int((qs.get("limit") or ["240"])[0] or "240")
-            if since:
+            if roll_param > 0:
+                out = [p for p in STATE.photos if p["roll"] == roll_param]
+                has_more = False
+                next_off = len(out)
+                offset = 0
+            elif since or since_film:
                 out = []
-                for p in STATE.photos:
-                    if p["id"] == since:
-                        break
-                    out.append(p)
+                if since:
+                    for p in STATE.photos:
+                        if p["roll"] > 0:
+                            continue
+                        if p["id"] == since:
+                            break
+                        out.append(p)
+                if since_film:
+                    for p in STATE.photos:
+                        if p["roll"] == 0:
+                            continue
+                        if p["id"] == since_film:
+                            break
+                        out.append(p)
                 has_more = False
                 next_off = len(out)
                 offset = 0
@@ -291,7 +311,15 @@ class Handler(BaseHTTPRequestHandler):
                     "date": "2026-12-17",
                     "lens": "Summilux-M 28mm f/1.4",
                     "cover": "100MFILM/R018_009.JPG",
-                }
+                },
+                {
+                    "roll": 17,
+                    "count": sum(1 for p in STATE.photos if p["roll"] == 17),
+                    "film": "CineStill 800T",
+                    "date": "2026-12-16",
+                    "lens": "Noctilux-M 50mm f/1.2",
+                    "cover": "100MFILM/R017_003.JPG",
+                },
             ]
             self._send_json({
                 "total": len(STATE.photos),
@@ -370,6 +398,17 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or "0")
         body = self.rfile.read(length).decode("utf-8", errors="ignore") if length > 0 else ""
         qs = parse_qs(u.query or body)
+
+        if path == "/api/sync_geo":
+            ts = (qs.get("ts") or [""])[0]
+            lat = (qs.get("lat") or [""])[0]
+            lon = (qs.get("lon") or [""])[0]
+            self._send_json({
+                "ok": True,
+                "time_synced": bool(ts),
+                "gps_synced": bool(lat and lon),
+            })
+            return
 
         if path == "/api/looks/install":
             try:

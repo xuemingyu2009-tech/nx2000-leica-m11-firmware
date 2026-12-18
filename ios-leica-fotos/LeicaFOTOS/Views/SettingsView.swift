@@ -62,6 +62,8 @@ struct SettingsView: View {
                     rowDivider
                     flatToggleRow(title: "自动保存到系统相册", isOn: $sync.autoSaveToApplePhotos)
                     rowDivider
+                    flatToggleRow(title: "归类到「Leica M11」相簿", isOn: $sync.saveToLeicaAlbum)
+                    rowDivider
                     flatRow(title: "下载范围", action: cycleScope) {
                         Text(scopeLabel)
                             .font(.system(size: 15, weight: .regular))
@@ -85,6 +87,22 @@ struct SettingsView: View {
                         )
                     }
 
+                    // Section 1B: 手机时间戳与位置信息同步 (Phone Geotagging & Clock Sync)
+                    sectionTitle("时间戳与位置信息")
+
+                    flatToggleRow(title: "自动同步手机时间与 GPS 到相机", isOn: $sync.syncPhoneTimeAndGeoToCamera)
+                    rowDivider
+                    flatToggleRow(title: "导入时自动写入手机时间与定位", isOn: $sync.stampGeoAndTimeOnImport)
+                    rowDivider
+                    flatRow(title: "立即同步到相机", action: {
+                        Task { await sync.syncPhoneGeoToCamera(manual: true) }
+                    }) {
+                        Text(sync.lastGeoSyncSummary)
+                            .font(.system(size: 13.5, weight: .regular))
+                            .foregroundColor(sync.isConnected ? .white : Color(hex: "8E8E93"))
+                            .lineLimit(1)
+                    }
+
                     // Section 2: WI-FI 连接 (Shared with ESP32 Remote)
                     sectionTitle("WI-FI 连接")
 
@@ -104,11 +122,31 @@ struct SettingsView: View {
                             .foregroundColor(Color(hex: "8E8E93"))
                     }
                     rowDivider
-                    flatRow(title: "相机地址") {
-                        Text(hostInput.replacingOccurrences(of: "http://", with: ""))
-                            .font(.system(size: 15, weight: .regular, design: .monospaced))
-                            .foregroundColor(Color(hex: "8E8E93"))
+                    HStack(spacing: 12) {
+                        Text("相机地址")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundColor(.white)
+                        Spacer()
+                        TextField("http://192.168.0.1", text: $hostInput)
+                            .font(.system(size: 14.5, weight: .regular, design: .monospaced))
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.trailing)
+                            .autocorrectionDisabled(true)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            .submitLabel(.done)
+                            .onSubmit {
+                                let cleaned = hostInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !cleaned.isEmpty {
+                                    sync.cameraHost = cleaned.hasPrefix("http") ? cleaned : "http://\(cleaned)"
+                                    hostInput = sync.cameraHost
+                                    sync.connectManually()
+                                }
+                            }
                     }
+                    .padding(.horizontal, 16)
+                    .frame(height: 54)
+                    .background(rowGraphite)
                     rowDivider
                     flatRow(title: "连接状态", action: {
                         sync.cameraHost = hostInput
@@ -133,12 +171,6 @@ struct SettingsView: View {
                             .font(.system(size: 15, weight: .regular))
                             .foregroundColor(Color(hex: "8E8E93"))
                             .lineLimit(1)
-                    }
-                    rowDivider
-                    flatRow(title: "已安装徕卡外观") {
-                        Text("\(sync.cameraInfo.installed_looks) / 6")
-                            .font(.system(size: 15, weight: .regular))
-                            .foregroundColor(Color(hex: "8E8E93"))
                     }
                     rowDivider
                     flatRow(title: "电池电量") {

@@ -3,6 +3,7 @@ import SwiftUI
 enum EditorMode: String, CaseIterable, Identifiable {
     case looks = "LOOKS"
     case adjust = "ADJUST"
+    case crop = "CROP"
     var id: String { rawValue }
 }
 
@@ -14,6 +15,7 @@ struct PhotoEditorView: View {
 
     let photo: LocalPhoto
 
+    @State private var sourceData: Data? = nil
     @State private var baseImage: UIImage? = nil
     @State private var previewImage: UIImage? = nil
     @State private var adjustments: ColorAdjustments
@@ -32,10 +34,13 @@ struct PhotoEditorView: View {
         self._editorMode = State(initialValue: initialMode)
         var initAdj = ColorAdjustments()
         initAdj.lookID = initialLookID
+        var initCat: LookCategory = .color
         if let id = initialLookID, let p = LeicaLookPreset.allPresets.first(where: { $0.id == id }) {
             initAdj.grain = (id == "cls") ? 0.0 : p.defaultGrain
+            initCat = p.category
         }
         self._adjustments = State(initialValue: initAdj)
+        self._lookCategory = State(initialValue: initCat)
     }
 
     private var activePreset: LeicaLookPreset? {
@@ -69,7 +74,7 @@ struct PhotoEditorView: View {
                     if let img = (showingOriginal ? baseImage : (previewImage ?? baseImage)) {
                         Image(uiImage: img)
                             .resizable()
-                            .scaledToFill()
+                            .aspectRatio(contentMode: editorMode == .crop ? .fit : .fill)
                             .frame(width: geo.size.width, height: geo.size.height)
                             .clipped()
                     } else {
@@ -210,7 +215,7 @@ struct PhotoEditorView: View {
 
                     Spacer()
 
-                    HStack(spacing: 18) {
+                    HStack(spacing: 16) {
                         categoryButton("色彩", active: editorMode == .looks && !filterFavoritesOnly && lookCategory == .color) {
                             editorMode = .looks
                             filterFavoritesOnly = false
@@ -229,6 +234,9 @@ struct PhotoEditorView: View {
                         categoryButton("调色", active: editorMode == .adjust) {
                             editorMode = .adjust
                         }
+                        categoryButton("裁剪", active: editorMode == .crop) {
+                            editorMode = .crop
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -237,8 +245,10 @@ struct PhotoEditorView: View {
 
                 if editorMode == .looks {
                     looksThumbnailStrip
-                } else {
+                } else if editorMode == .adjust {
                     simpleColorGradingPanel
+                } else {
+                    cropAndRotatePanel
                 }
             }
             .padding(.bottom, 22)
@@ -433,6 +443,73 @@ struct PhotoEditorView: View {
         }
     }
 
+    // MARK: - Crop, 90° Rotate & ±15° Straighten Panel
+    private var cropAndRotatePanel: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 4) {
+                HStack {
+                    Text("水平拉直")
+                        .font(.system(size: 11, weight: .medium))
+                        .tracking(0.8)
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text(String(format: "%+.1f°", adjustments.straightenDegrees))
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .foregroundColor(.white)
+                    Button {
+                        adjustments.rotationQuarterTurns = (adjustments.rotationQuarterTurns + 1) % 4
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "rotate.right")
+                                .font(.system(size: 11, weight: .medium))
+                            Text("旋转 90°")
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color(hex: "222225"), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, 8)
+
+                    if adjustments.cropAspect != .original || adjustments.rotationQuarterTurns != 0 || abs(adjustments.straightenDegrees) > 0.05 {
+                        Button("重置") {
+                            adjustments.cropAspect = .original
+                            adjustments.rotationQuarterTurns = 0
+                            adjustments.straightenDegrees = 0
+                        }
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundColor(Color(hex: "8E8E93"))
+                        .padding(.leading, 6)
+                    }
+                }
+                Slider(value: $adjustments.straightenDegrees, in: -15...15)
+                    .tint(.white)
+            }
+            .padding(.horizontal, 18)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(CropAspect.allCases) { asp in
+                        let on = adjustments.cropAspect == asp
+                        Button { adjustments.cropAspect = asp } label: {
+                            Text(asp.rawValue)
+                                .font(.system(size: 12, weight: on ? .semibold : .regular))
+                                .foregroundColor(on ? .black : .white)
+                                .padding(.horizontal, 14)
+                                .frame(height: 34)
+                                .background(on ? Color.white : Color(hex: "1C1C1E"), in: Capsule())
+                                .overlay(Capsule().stroke(Color.white.opacity(on ? 0 : 0.16), lineWidth: 0.8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
     private func bindingForParam(_ idx: Int) -> Binding<Double> {
         switch idx {
         case 0: return $adjustments.exposure
@@ -481,15 +558,16 @@ struct PhotoEditorView: View {
         let initAdj = adjustments
         let presets = LeicaLookPreset.allPresets
         Task.detached(priority: .userInitiated) {
-            var ui: UIImage? = nil
+            var rawData: Data? = nil
             if hasLocal {
-                ui = UIImage(contentsOfFile: localURL.path)
+                rawData = try? Data(contentsOf: localURL)
             } else if let rurl = remoteURL,
                       let (data, _) = try? await LeicaCameraClient.mediaSession.data(from: rurl) {
-                ui = UIImage(data: data)
+                rawData = data
             }
-            guard let ui else { return }
+            guard let rawData, let ui = UIImage(data: rawData) else { return }
             await MainActor.run {
+                self.sourceData = rawData
                 self.baseImage = ui
                 if initAdj.isDefault {
                     self.previewImage = ui
@@ -520,6 +598,7 @@ struct PhotoEditorView: View {
 
     private func saveFullResolution() {
         isExporting = true
+        let rawSrc = sourceData
         let hasLocal = sync.hasLocalFile(for: photo)
         let srcURL = sync.localFileURL(for: photo)
         let fallbackImg = baseImage
@@ -527,7 +606,9 @@ struct PhotoEditorView: View {
         let lookName = activePreset?.name
         Task.detached(priority: .userInitiated) {
             let data: Data?
-            if hasLocal {
+            if let rawSrc {
+                data = LeicaColorEngine.shared.exportFullResJPEG(sourceData: rawSrc, adjustments: adj)
+            } else if hasLocal {
                 data = LeicaColorEngine.shared.exportFullResJPEG(sourceFileURL: srcURL, adjustments: adj)
             } else if let img = fallbackImg {
                 let rendered = LeicaColorEngine.shared.renderPreview(image: img, adjustments: adj, maxEdge: 4096)

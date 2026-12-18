@@ -68,9 +68,31 @@ input{user-select:text;-webkit-user-select:text}
 .dots-ind span{width:11px;height:2.5px;border-radius:2px;background:rgba(255,255,255,0.24)}
 .dots-ind span.on{background:#fff}
 
-.gal-hdr{display:flex;align-items:baseline;justify-content:space-between;padding:0 16px 14px}
+.gal-hdr{display:flex;align-items:baseline;justify-content:space-between;padding:0 16px 12px}
 .gal-title{font-size:27px;font-weight:300;letter-spacing:-.2px;margin:0;color:#fff}
 .gal-cnt{font-size:13px;color:#7e7e84}
+.gal-mode-btn{background:#181a1e;border:1px solid rgba(255,255,255,0.14);border-radius:16px;padding:4px 11px;font-size:12px;color:#b8bcc4;cursor:pointer}
+.filter-bar{display:flex;gap:8px;overflow-x:auto;padding:0 16px 14px;-webkit-overflow-scrolling:touch}
+.filter-bar::-webkit-scrollbar{display:none}
+.flt-pill{flex:0 0 auto;height:30px;padding:0 13px;border-radius:15px;border:1px solid rgba(255,255,255,0.10);background:#16171a;color:#c2c6ce;font-size:13px;display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.flt-pill.on{background:#fff;border-color:#fff;color:#000;font-weight:600}
+.flt-pill .cnt{font-size:10.5px;opacity:.7;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+/* 2-Col Film Roll Cards */
+.roll-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:0 14px 26px}
+.roll-card{background:#14161a;border:1px solid rgba(255,255,255,0.10);border-radius:12px;overflow:hidden;cursor:pointer;text-align:left;padding:0}
+.roll-card:active{background:#1c1f25}
+.roll-cov{position:relative;aspect-ratio:4/3;background:#181a1e;overflow:hidden}
+.roll-cov img{width:100%;height:100%;object-fit:cover;display:block}
+.roll-badges{position:absolute;top:7px;left:7px;right:7px;display:flex;justify-content:space-between;pointer-events:none}
+.roll-b{background:rgba(0,0,0,0.72);color:#fff;font-size:10px;font-weight:700;padding:3px 7px;border-radius:5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.roll-meta{padding:9px 10px}
+.roll-nm{font-size:13.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.roll-dt{font-size:11px;color:#7e848c;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.roll-head-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px 14px}
+.roll-dl-btn{background:var(--red);color:#fff;border:none;border-radius:18px;height:36px;padding:0 14px;font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0}
+.tile .roll-tag{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,0.62);color:#fff;font-size:9px;font-weight:600;padding:2px 5px;border-radius:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.tile .fav-star{position:absolute;top:5px;right:5px;color:var(--red);font-size:11px;text-shadow:0 1px 3px rgba(0,0,0,0.85)}
 
 /* Edge-to-Edge 3-Col Square Grid */
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;width:100%}
@@ -223,48 +245,80 @@ input{user-select:text;-webkit-user-select:text}
 .adj-t .nm{font-size:10px;letter-spacing:.3px;color:#7e7e84;white-space:nowrap}
 .adj-t.on .nm{color:#fff;font-weight:600}
 
-/* Looks Library & Split-Screen Transfer (7_风格传输 / 24_Selenium) */
+/* Film-Simulation-Styled Leica Color Carousel (Matches Camera FILM SIMULATION Shelf!) */
 .nav-hdr{position:relative;height:52px;display:flex;align-items:center;justify-content:center;padding:0 16px;margin-top:var(--safe-t);flex-shrink:0}
 .nav-hdr .back{position:absolute;left:12px;width:40px;height:40px;background:none;border:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.nav-hdr .back-pill{position:absolute;left:16px;height:34px;padding:0 12px;border-radius:8px;background:#161618;border:1px solid rgba(255,255,255,0.18);color:#fff;font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:4px;cursor:pointer}
 .nav-hdr .rbtn{position:absolute;right:12px;width:40px;height:40px;background:none;border:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.nav-hdr .title{font-size:17px;font-weight:600;display:flex;align-items:center;gap:9px}
+.nav-hdr .rtag{position:absolute;right:16px;font-size:10.5px;letter-spacing:.8px;color:#6e747c;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.nav-hdr .title{font-size:17px;font-weight:600;display:flex;align-items:center;gap:9px;letter-spacing:.8px}
 
-.slots-strip{display:flex;gap:8px;overflow-x:auto;padding:0 16px}
-.slots-strip::-webkit-scrollbar{display:none}
-.slot-chip{flex:0 0 68px;height:60px;border-radius:10px;background:var(--card);border:1px solid rgba(255,255,255,0.10);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
-.slot-chip.used{border-color:rgba(255,255,255,0.26)}
-.slot-chip .sn{font-size:9px;letter-spacing:.6px;color:var(--dim)}
+.flab-tabs{display:grid;grid-template-columns:repeat(3,1fr);padding:6px 24px 10px;flex-shrink:0}
+.flab-tab{background:none;border:none;color:#666c74;font-size:15px;letter-spacing:1.2px;padding:6px 0 8px;position:relative;cursor:pointer}
+.flab-tab.on{color:#fff;font-weight:600}
+.flab-tab.on::after{content:"";position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:44px;height:2px;background:#fff}
 
-.lk-list-sec{font-size:11.5px;color:var(--muted);letter-spacing:.8px;padding:20px 16px 10px}
-.lk-row{display:flex;align-items:center;gap:14px;padding:12px 16px;background:#121214;border-bottom:1px solid #000;cursor:pointer;width:100%;border-left:none;border-right:none;border-top:none;text-align:left}
-.lk-row:active{background:#1a1a1d}
-.lk-badge-sq{width:48px;height:48px;border-radius:8px;background:#1c1c1e;border:1px solid rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.lk-row-info{flex:1;min-width:0}
-.lk-row-name{font-size:16px;color:#fff;display:flex;align-items:center;gap:8px}
-.lk-slot-tag{font-size:9.5px;letter-spacing:.6px;padding:2px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.32)}
-.lk-row-desc{font-size:12.5px;color:var(--muted);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.flab-stage{position:relative;height:256px;width:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:pan-y;flex-shrink:0}
+.flab-card{position:absolute;width:214px;height:214px;border-radius:12px;overflow:hidden;border:1.1px solid #434b56;transition:transform .28s cubic-bezier(.22,.82,.35,1),filter .28s ease,opacity .28s ease;cursor:pointer;display:flex;flex-direction:column;box-shadow:0 10px 26px rgba(0,0,0,0.58)}
+.flab-card.side{border-color:#232830;box-shadow:none}
+.flab-arrow{position:absolute;top:50%;transform:translateY(-50%);width:34px;height:64px;border-radius:9px;background:rgba(18,20,24,0.88);border:1px solid rgba(255,255,255,0.16);color:#a8b0b8;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:20}
+.flab-arrow.l{left:12px}
+.flab-arrow.r{right:12px}
+
+.fbox-top{height:36px;padding:0 13px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.fbox-brand{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;letter-spacing:1.1px;white-space:nowrap;overflow:hidden}
+.fbox-dot{width:10px;height:10px;border-radius:50%;background:var(--red);flex-shrink:0}
+.fbox-code-sm{font-size:10px;font-weight:700;opacity:.72;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.fbox-st1{height:7px;flex-shrink:0}
+.fbox-st2{height:3px;flex-shrink:0}
+.fbox-mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 10px;gap:4px}
+.fbox-big{font-size:40px;font-weight:800;letter-spacing:1.4px;line-height:1}
+.fbox-sub{font-size:13px;font-weight:700;letter-spacing:2px}
+.fbox-foot{padding:8px 13px;border-top:1px solid rgba(0,0,0,0.16);display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:600}
+.fbox-sprockets{display:flex;justify-content:center;gap:9px;padding:9px 0;flex-shrink:0}
+.fbox-sprockets i{display:block;width:15px;height:10px;border-radius:2.5px;background:#141418}
+.fbox-cine-pill{background:rgba(0,0,0,0.85);color:#fff;font-size:9.5px;font-weight:700;letter-spacing:1.2px;padding:3px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:2px}
+
+.flab-info{text-align:center;padding:8px 26px 0}
+.flab-title-row{display:flex;align-items:center;justify-content:center;gap:8px}
+.flab-name{font-size:21px;font-weight:600;color:#fff}
+.flab-tag{font-size:10.5px;color:#9ba3ac;padding:2.5px 7px;border-radius:4px;background:#15181e;border:1px solid rgba(255,255,255,0.14);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.flab-desc{font-size:13.5px;line-height:1.5;color:#868c94;margin-top:8px;min-height:42px}
+.flab-dots{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 0 14px}
+.flab-dots span{width:5px;height:5px;border-radius:50%;background:#3e444c;transition:.2s}
+.flab-dots span.on{width:22px;height:3px;border-radius:2px;background:#fff}
+
+.flab-mini-strip{display:flex;gap:10px;overflow-x:auto;padding:4px 18px 12px;justify-content:center;-webkit-overflow-scrolling:touch}
+.flab-mini-strip::-webkit-scrollbar{display:none}
+.flab-mini{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:none;padding:0;cursor:pointer}
+.flab-mini-box{width:50px;height:50px;border-radius:7px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);display:flex;flex-direction:column;opacity:.62;filter:saturate(.35);transition:.2s}
+.flab-mini.on .flab-mini-box{opacity:1;filter:none;border:1.5px solid #fff}
+.flab-mini span{font-size:9.5px;color:#6e747c;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.flab-mini.on span{color:#fff;font-weight:600}
+
+.flab-actions{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 16px calc(var(--safe-b) + 20px)}
+.flab-cta{height:62px;border-radius:12px;border:1px solid #2b323c;background:#14171c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer}
+.flab-cta.primary{background:#4d5d6c;border-color:#738698}
+.flab-cta .m{font-size:15.5px;font-weight:600}
+.flab-cta .s{font-size:10.5px;color:#7e8690}
+.flab-cta.primary .s{color:#d2dce4}
 
 /* Edge-to-Edge Split View (7_风格传输) */
-.split-wrap{position:relative;width:100%;height:316px;background:#141416;overflow:hidden;touch-action:none;cursor:ew-resize;flex-shrink:0}
+.split-wrap{position:relative;width:100%;height:326px;background:#141416;overflow:hidden;touch-action:none;cursor:ew-resize;flex-shrink:0}
 .split-wrap canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .split-lbls{position:absolute;top:16px;left:0;right:0;display:grid;grid-template-columns:1fr 1fr;text-align:center;font-size:13.5px;font-weight:500;letter-spacing:.6px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,0.7);pointer-events:none;z-index:3}
 .split-line{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,0.78);pointer-events:none;z-index:4}
 .split-arrows{position:absolute;top:50%;transform:translate(-50%,-50%);display:flex;gap:16px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,0.9);pointer-events:none;z-index:5}
 
-.sample-strip{display:flex;justify-content:flex-end;gap:14px;padding:20px 18px}
+.sample-strip{display:flex;justify-content:center;gap:14px;padding:20px 18px}
 .sample-btn{width:64px;height:64px;border-radius:10px;overflow:hidden;border:2px solid transparent;padding:0;background:#161618;cursor:pointer;flex-shrink:0}
 .sample-btn.on{border-color:var(--red)}
 .sample-btn img{width:100%;height:100%;object-fit:cover;display:block}
 
 .split-desc{font-size:15px;line-height:1.5;color:var(--muted);text-align:center;padding:26px 26px}
 .tx-dock{margin-top:auto;padding:14px 18px calc(var(--safe-b) + 22px);display:flex;flex-direction:column;gap:14px}
-.slot-pick-row{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--dim)}
-.slot-pills{display:flex;gap:6px}
-.slot-pills button{width:26px;height:24px;border-radius:5px;border:1px solid rgba(255,255,255,0.14);background:transparent;color:var(--dim);font-size:11px;cursor:pointer}
-.slot-pills button.on{border-color:rgba(255,255,255,0.5);background:#242426;color:#fff;font-weight:600}
-.leica-outline-btn{width:100%;height:52px;border-radius:10px;border:1px solid rgba(255,255,255,0.34);background:#000;color:#fff;font-size:16px;cursor:pointer}
-.leica-outline-btn:active{background:#18181a}
-.leica-sub-btn{width:100%;height:40px;border-radius:8px;border:none;background:transparent;color:var(--muted);font-size:13px;cursor:pointer}
+.leica-slate-btn{width:100%;height:54px;border-radius:12px;border:1px solid #738698;background:#4d5d6c;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+.leica-slate-btn:active{background:#5a6c7d}
 
 /* Flat Matte Graphite Camera Settings (19_M11-P) */
 #scr-settings{background:var(--set-bg)}
@@ -329,13 +383,13 @@ input{user-select:text;-webkit-user-select:text}
         </div>
       </button>
 
-      <button class="cam-card" onclick="openSettings()">
+      <button class="cam-card" onclick="syncPhoneGeoToCamera(true)">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.3" style="flex-shrink:0;margin:0 8px">
-          <circle cx="12" cy="12" r="9"/><path d="M12 8v8m-3.5-3.5L12 16l3.5-3.5"/>
+          <circle cx="12" cy="12" r="9"/><polygon points="12,6.5 15.2,16.2 12,14 8.8,16.2" fill="#fff"/>
         </svg>
         <div class="cam-meta">
-          <div class="cam-name">自动同步</div>
-          <div class="cam-sub" id="homeSsidSub">NX2000-ESP32 · 192.168.0.1</div>
+          <div class="cam-name">时间与定位</div>
+          <div class="cam-sub" id="homeGeoSub">连接相机后自动同步</div>
         </div>
       </button>
     </div>
@@ -345,12 +399,36 @@ input{user-select:text;-webkit-user-select:text}
     <div class="gal-hdr">
       <h1 class="gal-title">我的图库</h1>
       <span class="gal-cnt" id="homeCnt"></span>
+      <button class="gal-mode-btn" id="rollModeBtn" style="display:none" onclick="toggleRollGrouping()">平铺单张</button>
     </div>
+    <div class="filter-bar" id="filterBar"></div>
+    <div id="homeRolls" class="roll-grid" style="display:none"></div>
     <div id="homeGrid" class="grid3"></div>
     <div id="homeMore" class="empty-box" style="display:none;padding:20px 16px;font-size:12.5px"></div>
     <div id="homeEmpty" class="empty-box" style="display:none">
       暂无照片<br>连接 Wi-Fi <b>NX2000-ESP32</b> 并打开 <b>http://192.168.0.1</b> 即可自动同步相机照片。
     </div>
+  </div>
+</section>
+
+<!-- 1B. PER-ROLL ARCHIVE SHEET -->
+<section id="scr-roll" class="screen modal">
+  <div class="nav-hdr">
+    <button class="back" onclick="closeRollSheet()" aria-label="返回">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="title" id="rollSheetTitle">胶卷 R001</div>
+  </div>
+  <div class="scroll">
+    <div class="roll-head-card">
+      <div style="min-width:0">
+        <div id="rollSheetFilm" style="font-size:19px;font-weight:600;color:#fff">Kodak Gold 200</div>
+        <div id="rollSheetMeta" style="font-size:12px;color:#8e8e93;margin-top:4px"></div>
+      </div>
+      <button class="roll-dl-btn" onclick="downloadCurrentRollZip()">整卷打包</button>
+    </div>
+    <div id="rollSheetGrid" class="grid3"></div>
+    <div id="rollSheetEmpty" class="empty-box" style="display:none">正在读取整卷照片...</div>
   </div>
 </section>
 
@@ -393,10 +471,10 @@ input{user-select:text;-webkit-user-select:text}
             <path d="M17.5 13.8v1.1m0 5.2v1.1m3.7-3.7h-1.1m-5.2 0h-1.1"/>
           </svg>
         </button>
-        <button onclick="openLooksLibrary()" aria-label="徕卡外观">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="9" stroke="#fff" stroke-width="1.5"/>
-            <circle cx="12" cy="12" r="5.8" fill="#fff"/>
+        <button onclick="syncPhoneGeoToCamera(true)" aria-label="同步时间与定位到相机">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.4">
+            <circle cx="12" cy="12" r="9"/>
+            <polygon points="12,6.5 15,15.8 12,13.6 9,15.8" fill="#fff" stroke="none"/>
           </svg>
         </button>
         <button id="btnBatchSel" onclick="toggleSelectMode()" aria-label="批量下载">
@@ -607,32 +685,52 @@ input{user-select:text;-webkit-user-select:text}
   </div>
 </section>
 
-<!-- 7A. LEICA LOOKS LIBRARY -->
+<!-- 7A. FILM-SIMULATION-STYLED LEICA COLOR STUDIO (Matches Camera FILM SIMULATION Shelf!) -->
 <section id="scr-looks" class="screen modal">
   <div class="nav-hdr">
-    <button class="back" onclick="closeLooksLibrary()" aria-label="关闭">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
-    <div class="title">徕卡外观</div>
+    <button class="back-pill" onclick="closeLooksLibrary()" aria-label="返回">‹ 返回</button>
+    <div class="title">徕卡色彩</div>
+    <span class="rtag">M-COLOR LAB</span>
   </div>
-  <div class="scroll">
-    <div style="display:flex;justify-content:space-between;padding:8px 16px 10px;font-size:11.5px;letter-spacing:.6px;color:var(--muted)">
-      <span>相机外观槽位 · LEICA M11</span>
-      <span id="looksOnlineTxt" style="color:#fff">已连接</span>
+  <div class="flab-tabs">
+    <button class="flab-tab on" id="flab-tab-color" onclick="setLooksLabCat('color')">色彩</button>
+    <button class="flab-tab" id="flab-tab-monochrome" onclick="setLooksLabCat('monochrome')">黑白</button>
+    <button class="flab-tab" id="flab-tab-film" onclick="setLooksLabCat('film')">胶片</button>
+  </div>
+  <div class="flab-stage" id="flabStage">
+    <div id="flabCards" style="position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center"></div>
+    <button class="flab-arrow l" id="flabPrev" onclick="stepLooksLab(-1)" aria-label="上一个">‹</button>
+    <button class="flab-arrow r" id="flabNext" onclick="stepLooksLab(1)" aria-label="下一个">›</button>
+  </div>
+  <div class="flab-info">
+    <div class="flab-title-row">
+      <span class="flab-name" id="flabName">徕卡黄铜</span>
+      <span class="flab-tag" id="flabSub">LEICA BRS</span>
     </div>
-    <div class="slots-strip" id="looksSlots"></div>
-    <div id="looksList"></div>
+    <div class="flab-desc" id="flabDesc"></div>
+    <div class="flab-dots" id="flabDots"></div>
+  </div>
+  <div class="flab-mini-strip" id="flabMini"></div>
+  <div class="flab-actions">
+    <button class="flab-cta" onclick="openSplitView(currentLooksLabPreset().id)">
+      <span class="m">样片对比</span>
+      <span class="s">原图 / 风格</span>
+    </button>
+    <button class="flab-cta primary" onclick="applyLookInEditor(currentLooksLabPreset().id)">
+      <span class="m">应用此色彩</span>
+      <span class="s">打开手机调色室</span>
+    </button>
   </div>
 </section>
 
-<!-- 7B. LOOK SPLIT-SCREEN INSTALLER (7_风格传输.jpg & 24_Selenium.jpg) -->
+<!-- 7B. LOOK SPLIT-SCREEN COMPARISON (Pure Phone Preview — zero camera slot UI) -->
 <section id="scr-split" class="screen overlay">
   <div class="nav-hdr">
     <button class="back" onclick="closeSplitView()" aria-label="返回">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
     </button>
     <div class="title">
-      <span id="spName">黄铜</span>
+      <span id="spName">徕卡黄铜</span>
       <span class="stack-code"><span class="l1" id="spPrefix">LEICA</span><span class="l2" id="spCode">BRS</span></span>
     </div>
   </div>
@@ -651,15 +749,9 @@ input{user-select:text;-webkit-user-select:text}
   <div class="sample-strip" id="spSamples"></div>
   <div class="hair"></div>
   <div class="split-desc" id="spDesc"></div>
-  <div class="hair"></div>
 
   <div class="tx-dock">
-    <div class="slot-pick-row">
-      <span>安装至相机槽位</span>
-      <div class="slot-pills" id="spSlotPills"></div>
-    </div>
-    <button class="leica-outline-btn" id="spInstallBtn" onclick="installLookToCamera()">传输到 LEICA M11</button>
-    <button class="leica-sub-btn" id="spRemoveBtn" style="display:none" onclick="removeLookFromCamera()">从相机槽位移除</button>
+    <button class="leica-slate-btn" id="spApplyBtn" onclick="applyLookInEditor(S.spLook.id)">应用此色彩调色</button>
   </div>
 </section>
 
@@ -698,6 +790,16 @@ input{user-select:text;-webkit-user-select:text}
       <span class="set-v"><span class="fmt-badge"><span>SRW</span><span>JPG</span></span><span>›</span></span>
     </div>
 
+    <div class="set-sec">时间戳与位置信息</div>
+    <div class="set-row">
+      <span class="set-k">自动同步时间与定位到相机</span>
+      <label class="sw"><input type="checkbox" id="swSyncGeo" onchange="savePrefs()"><i></i></label>
+    </div>
+    <div class="set-row click" onclick="syncPhoneGeoToCamera(true)">
+      <span class="set-k">立即同步到相机</span>
+      <span class="set-v"><span id="setGeoTxt" style="font-size:13px">等待同步</span><span>›</span></span>
+    </div>
+
     <div class="set-sec">WI-FI 连接</div>
     <div class="set-row click" onclick="copyText('NX2000-ESP32','已复制 Wi-Fi 名称')">
       <span class="set-k">相机 Wi-Fi 名称</span>
@@ -723,11 +825,10 @@ input{user-select:text;-webkit-user-select:text}
     <div class="set-sec">相机信息</div>
     <div class="set-row"><span class="set-k">机身型号</span><span class="set-v"><span>LEICA M11-P</span><span>›</span></span></div>
     <div class="set-row"><span class="set-k">M 卡口镜头</span><span class="set-v"><span id="setLens">Summilux-M 1:1.4/28</span><span>›</span></span></div>
-    <div class="set-row"><span class="set-k">已安装徕卡外观</span><span class="set-v"><span id="setLooks">0 / 6</span><span>›</span></span></div>
     <div class="set-row"><span class="set-k">电池电量</span><span class="set-v"><span id="setBat">92%</span><span id="setBatSvg"></span></span></div>
 
     <div class="set-foot">
-      打开页面即自动尝试连接相机，未连上时每 <b>5 秒</b> 自动重试。将 iPhone 或 Mac 连接到 <b>NX2000-ESP32</b>（密码 <b>NxEsp32-783264</b>），ESP32 快门拨盘与 GPS 共用此热点，边拍摄边静默同步照片，并可将徕卡外观无线安装至相机 1–6 号槽位。
+      打开页面即自动尝试连接相机，未连上时每 <b>5 秒</b> 自动重试。连接 <b>NX2000-ESP32</b>（密码 <b>NxEsp32-783264</b>）后可自动同步手机时间与定位至相机，并边拍边静默传输原片与胶卷冲扫图。
     </div>
   </div>
 </section>
@@ -779,22 +880,30 @@ const S = {
   manualDisconnect: false,
   hadConnectFail: false,
   pollTimer: null,
-  info: {camera:'LEICA M11',ssid:'NX2000-ESP32',lens:'Summilux-M 1:1.4/28 ASPH.',film:'Standard',battery:92,installed_looks:0},
+  info: {camera:'LEICA M11',ssid:'NX2000-ESP32',lens:'Summilux-M 1:1.4/28 ASPH.',film:'Standard',battery:92},
   cameraPhotos: [],
+  cameraRolls: [],
   cameraTotal: 0,
   hasMore: false,
   nextOffset: 0,
   loadingMore: false,
   localPhotos: [],
-  slots: [],
+  galleryFilter: 'all',
+  groupFilmByRoll: true,
+  activeRoll: null,
+  rollPhotos: [],
   favs: new Set(JSON.parse(localStorage.getItem('leica_favs') || '[]')),
   favLooks: new Set(JSON.parse(localStorage.getItem('leica_fav_looks') || '["cls","brs","sel"]')),
   autoSync: localStorage.getItem('leica_autosync') !== '0',
   autoSave: localStorage.getItem('leica_autosave') === '1',
+  syncGeo: localStorage.getItem('leica_syncgeo') !== '0',
+  geoSummary: '连接相机后自动同步',
+  lastGeoPush: 0,
   scope: localStorage.getItem('leica_scope') || 'all',
   initializedPoll: false,
   knownIDs: new Set(),
   lastLatestID: '',
+  lastFilmID: '',
   txQueue: [],
   txTotal: 0,
   txDone: 0,
@@ -814,10 +923,11 @@ const S = {
   edAdjIdx: 0,
   edAdj: {ev:0,cont:0,hi:0,sh:0,sat:0,warm:0,tint:0,vig:0,sharp:0,grain:0},
   edShowingOrig: false,
+  flabCat: 'color',
+  flabIdx: 0,
   spLook: LOOKS[0],
   spSampleIdx: 0,
-  spRatio: 0.5,
-  spSlot: 0
+  spRatio: 0.5
 };
 
 let db = null;
@@ -980,35 +1090,59 @@ async function pollCamera(manual){
     S.info = Object.assign(S.info, info);
 
     if(wasOff || !S.initializedPoll || manual){
-      const [ph, lk] = await Promise.all([
-        fetchJSON('/api/photos?offset=0&limit=' + PAGE_SIZE, 15000),
-        fetchJSON('/api/looks', 5000).catch(()=>({slots:[]}))
-      ]);
+      const ph = await fetchJSON('/api/photos?offset=0&limit=' + PAGE_SIZE, 15000);
       S.cameraPhotos = ph.photos || [];
+      S.cameraRolls = ph.rolls || [];
       S.cameraTotal = ph.total || S.cameraPhotos.length;
       S.hasMore = !!ph.has_more;
       S.nextOffset = (ph.next_offset != null) ? ph.next_offset : S.cameraPhotos.length;
-      S.slots = lk.slots || [];
+      const topCam = S.cameraPhotos.find(p=>!(p.roll > 0));
+      const topFilm = (S.cameraRolls[0] && S.cameraRolls[0].cover) || (S.cameraPhotos.find(p=>p.roll > 0) || {}).id || '';
       if(!S.initializedPoll){
         S.initializedPoll = true;
         S.cameraPhotos.forEach(p=>S.knownIDs.add(p.id));
-        S.lastLatestID = S.cameraPhotos[0] ? S.cameraPhotos[0].id : '';
+        S.lastLatestID = topCam ? topCam.id : '';
+        S.lastFilmID = topFilm;
       }else{
+        if(topCam) S.lastLatestID = topCam.id;
+        if(topFilm) S.lastFilmID = topFilm;
         checkNewPhotos(S.cameraPhotos);
       }
+      if(S.syncGeo) syncPhoneGeoToCamera(false);
       if(manual) toast('已连接 · SD 卡共 ' + S.cameraTotal + ' 张照片');
       else if(wasOff && S.hadConnectFail) toast('已自动连接 LEICA M11 · 共 ' + S.cameraTotal + ' 张');
     }else{
-      const q = S.lastLatestID ? ('?since=' + encodeURIComponent(S.lastLatestID)) : ('?offset=0&limit=' + PAGE_SIZE);
+      const qs = [];
+      if(S.lastLatestID) qs.push('since=' + encodeURIComponent(S.lastLatestID));
+      if(S.lastFilmID) qs.push('since_film=' + encodeURIComponent(S.lastFilmID));
+      const q = qs.length ? ('?' + qs.join('&')) : ('?offset=0&limit=' + PAGE_SIZE);
       const inc = await fetchJSON('/api/photos' + q, 4500);
       if(inc.total) S.cameraTotal = Math.max(inc.total, S.cameraPhotos.length);
-      const fresh = (inc.photos || []).filter(p => !S.cameraPhotos.some(e => e.id === p.id));
+      if(inc.rolls && inc.rolls.length){
+        S.cameraRolls = inc.rolls;
+        if(inc.rolls[0].cover) S.lastFilmID = inc.rolls[0].cover;
+      }
+      const existing = new Set(S.cameraPhotos.map(e=>e.id));
+      const fresh = (inc.photos || []).filter(p => !existing.has(p.id));
       if(fresh.length){
-        S.cameraPhotos = fresh.concat(S.cameraPhotos);
+        const newCam = fresh.filter(p=>!(p.roll > 0));
+        const newFilm = fresh.filter(p=>p.roll > 0);
+        if(newCam.length){
+          S.cameraPhotos = newCam.concat(S.cameraPhotos);
+          S.lastLatestID = newCam[0].id;
+        }
+        if(newFilm.length){
+          const fp = S.cameraPhotos.findIndex(p=>p.roll > 0);
+          if(fp >= 0) S.cameraPhotos.splice(fp, 0, ...newFilm);
+          else S.cameraPhotos = S.cameraPhotos.concat(newFilm);
+          S.lastFilmID = newFilm[0].id;
+        }
         S.nextOffset += fresh.length;
         S.cameraTotal = Math.max(S.cameraTotal, S.cameraPhotos.length);
-        S.lastLatestID = S.cameraPhotos[0].id;
         checkNewPhotos(fresh);
+      }
+      if(S.syncGeo && Date.now() - S.lastGeoPush > 60000){
+        syncPhoneGeoToCamera(false);
       }
     }
     S.hadConnectFail = false;
@@ -1142,12 +1276,119 @@ function updateTxBar(){
   }
 }
 
+/* ====== PHONE TIMESTAMP & GPS SYNC TO CAMERA (/api/sync_geo) ====== */
+async function syncPhoneGeoToCamera(manual){
+  if(!S.connected){
+    if(manual) toast('请先连接相机热点 NX2000-ESP32');
+    return;
+  }
+  const now = new Date();
+  const ts = Math.floor(now.getTime() / 1000);
+  const tz = -now.getTimezoneOffset();
+  let pos = null;
+  if(navigator.geolocation){
+    pos = await new Promise(res=>{
+      let done = false;
+      const tm = setTimeout(()=>{ if(!done){done=true;res(null);} }, 2200);
+      navigator.geolocation.getCurrentPosition(
+        p=>{ if(!done){done=true;clearTimeout(tm);res(p);} },
+        ()=>{ if(!done){done=true;clearTimeout(tm);res(null);} },
+        {enableHighAccuracy:false, timeout:2000, maximumAge:120000}
+      );
+    });
+  }
+  const parts = ['ts=' + ts, 'tz=' + tz];
+  if(pos && pos.coords){
+    parts.push('lat=' + pos.coords.latitude.toFixed(6));
+    parts.push('lon=' + pos.coords.longitude.toFixed(6));
+    if(pos.coords.altitude != null) parts.push('alt=' + Math.round(pos.coords.altitude));
+    if(pos.coords.accuracy != null) parts.push('acc=' + Math.round(pos.coords.accuracy));
+  }
+  try{
+    const r = await fetch(apiURL('/api/sync_geo?' + parts.join('&')), {method:'POST'});
+    const j = await r.json();
+    if(j.ok){
+      S.lastGeoPush = Date.now();
+      const hhmm = now.toTimeString().slice(0,8);
+      if(pos && pos.coords && j.gps_synced){
+        const latS = Math.abs(pos.coords.latitude).toFixed(4) + (pos.coords.latitude >= 0 ? '°N' : '°S');
+        const lonS = Math.abs(pos.coords.longitude).toFixed(4) + (pos.coords.longitude >= 0 ? '°E' : '°W');
+        S.geoSummary = hhmm + ' · ' + latS + ', ' + lonS;
+        if(manual) toast('已同步时间与位置到相机');
+      }else{
+        S.geoSummary = hhmm + ' · 已校时（未授予定位）';
+        if(manual) toast('已同步手机时间到相机');
+      }
+      renderHeaderStates();
+    }
+  }catch(e){
+    if(manual) toast('同步时间与定位失败');
+  }
+}
+
 /* ====== RENDER HOME & TRANSFER ====== */
 function mergedGallery(){
   const map = new Map();
   S.localPhotos.forEach(p => map.set(p.id, p));
   S.cameraPhotos.forEach(p => { if(!map.has(p.id)) map.set(p.id, p); });
   return Array.from(map.values());
+}
+
+function filteredHomeGallery(){
+  const all = mergedGallery();
+  if(S.galleryFilter === 'camera') return all.filter(p => !(p.roll > 0));
+  if(S.galleryFilter === 'film') return all.filter(p => p.roll > 0);
+  if(S.galleryFilter === 'fav') return all.filter(p => S.favs.has(p.id));
+  if(S.galleryFilter === 'local'){
+    const loc = new Set(S.localPhotos.map(x=>x.id));
+    return all.filter(p => loc.has(p.id));
+  }
+  return all;
+}
+
+function setGalleryFilter(f){
+  S.galleryFilter = f;
+  renderGrids();
+}
+
+function toggleRollGrouping(){
+  S.groupFilmByRoll = !S.groupFilmByRoll;
+  renderGrids();
+}
+
+async function openRollSheet(rollNum){
+  const r = S.cameraRolls.find(x=>x.roll === rollNum);
+  if(!r) return;
+  S.activeRoll = r;
+  S.rollPhotos = [];
+  document.getElementById('rollSheetTitle').textContent = '胶卷 R' + String(r.roll).padStart(3,'0');
+  document.getElementById('rollSheetFilm').textContent = r.film || '35mm 暗房胶卷';
+  document.getElementById('rollSheetMeta').textContent = [r.count + ' 张', r.lens, r.date].filter(Boolean).join(' · ');
+  document.getElementById('rollSheetGrid').innerHTML = '';
+  document.getElementById('rollSheetEmpty').style.display = 'block';
+  document.getElementById('scr-roll').classList.add('active');
+  try{
+    const res = await fetchJSON('/api/photos?roll=' + rollNum + '&limit=500', 10000);
+    S.rollPhotos = res.photos || [];
+  }catch(e){
+    S.rollPhotos = S.cameraPhotos.filter(p=>p.roll === rollNum);
+  }
+  document.getElementById('rollSheetEmpty').style.display = S.rollPhotos.length ? 'none' : 'block';
+  if(!S.rollPhotos.length) document.getElementById('rollSheetEmpty').textContent = '未读取到本卷照片';
+  document.getElementById('rollSheetGrid').innerHTML = S.rollPhotos.map((p,i)=>
+    '<div class="tile" onclick="openDetail(\'roll\','+i+')"><img loading="lazy" src="'+thumbURL(p)+'" alt=""></div>'
+  ).join('');
+}
+function closeRollSheet(){ document.getElementById('scr-roll').classList.remove('active'); }
+function downloadCurrentRollZip(){
+  if(!S.rollPhotos.length){ toast('本卷暂无可下载照片'); return; }
+  const ids = S.rollPhotos.slice(0, 32).map(p=>p.id);
+  const url = apiURL('/api/zip?f=' + ids.map(encodeURIComponent).join(','));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'Roll_R' + String(S.activeRoll.roll).padStart(3,'0') + '.zip';
+  a.click();
+  toast('正在打包整卷 ZIP（' + ids.length + ' 张）');
 }
 
 function connStatusText(){
@@ -1162,27 +1403,67 @@ function renderHeaderStates(){
   const stTxt = connStatusText();
   document.getElementById('homeCamSub').textContent = stTxt;
   document.getElementById('homeBatSvg').innerHTML = batSVG(bat, '#7e7e84');
+  const hg = document.getElementById('homeGeoSub');
+  if(hg) hg.textContent = S.geoSummary;
+  const sg = document.getElementById('setGeoTxt');
+  if(sg) sg.textContent = S.geoSummary;
   document.getElementById('txBatPct').textContent = bat + '%';
   document.getElementById('txBatSvg').innerHTML = batSVG(bat, '#8e8e93');
   document.getElementById('discLbl').textContent = S.connected ? '断开连接' : '连接相机';
   document.getElementById('setConn').textContent = stTxt;
   document.getElementById('setConn').style.color = S.connected ? '#fff' : '#8e8e93';
   document.getElementById('setLens').textContent = formatLens(S.info.lens);
-  const usedLooks = S.slots.filter(s=>s.used).length || S.info.installed_looks || 0;
-  document.getElementById('setLooks').textContent = usedLooks + ' / 6';
   document.getElementById('setBat').textContent = bat + '%';
   document.getElementById('setBatSvg').innerHTML = batSVG(bat, '#8e8e93');
-  document.getElementById('looksOnlineTxt').textContent = S.connected ? '已连接' : '离线';
-  document.getElementById('looksOnlineTxt').style.color = S.connected ? '#fff' : '#6e6e74';
 }
 
 function renderGrids(){
-  const homeList = mergedGallery();
-  const totalCnt = Math.max(homeList.length, S.cameraTotal);
+  const filters = [
+    {k:'all', l:'全部'},
+    {k:'camera', l:'原片'},
+    {k:'film', l:'胶卷', c: S.cameraRolls.length ? (S.cameraRolls.length + '卷') : ''},
+    {k:'fav', l:'收藏', c: S.favs.size ? String(S.favs.size) : ''},
+    {k:'local', l:'已下载', c: S.localPhotos.length ? String(S.localPhotos.length) : ''}
+  ];
+  document.getElementById('filterBar').innerHTML = filters.map(f=>
+    '<button class="flt-pill'+(S.galleryFilter===f.k?' on':'')+'" onclick="setGalleryFilter(\''+f.k+'\')">'
+    + '<span>'+f.l+'</span>'+(f.c?'<span class="cnt">'+f.c+'</span>':'')+'</button>'
+  ).join('');
+
+  const showRolls = (S.galleryFilter === 'film' && S.groupFilmByRoll && S.cameraRolls.length > 0);
+  const modeBtn = document.getElementById('rollModeBtn');
+  modeBtn.style.display = (S.galleryFilter === 'film' && S.cameraRolls.length > 0) ? 'inline-block' : 'none';
+  modeBtn.textContent = S.groupFilmByRoll ? '平铺单张' : '按卷分组';
+
+  const homeList = filteredHomeGallery();
+  const totalCnt = (S.galleryFilter === 'all') ? Math.max(homeList.length, S.cameraTotal) : homeList.length;
+  const hc = document.getElementById('homeCnt');
+  hc.style.display = modeBtn.style.display === 'none' ? 'inline' : 'none';
+  hc.textContent = totalCnt ? (totalCnt + ' 张') : '';
+
+  const hr = document.getElementById('homeRolls');
   const hg = document.getElementById('homeGrid');
-  document.getElementById('homeCnt').textContent = totalCnt ? (totalCnt + ' 张') : '';
-  document.getElementById('homeEmpty').style.display = homeList.length ? 'none' : 'block';
-  hg.innerHTML = homeList.map((p,i)=>'<div class="tile" onclick="openDetail(\'home\','+i+')"><img loading="lazy" src="'+thumbURL(p)+'" alt=""></div>').join('');
+  if(showRolls){
+    hr.style.display = 'grid';
+    hg.style.display = 'none';
+    document.getElementById('homeEmpty').style.display = 'none';
+    hr.innerHTML = S.cameraRolls.map(r=>
+      '<button class="roll-card" onclick="openRollSheet('+r.roll+')">'
+      + '<div class="roll-cov"><img loading="lazy" src="'+apiURL('/api/thumb/' + r.cover.split('/').map(encodeURIComponent).join('/'))+'" alt="">'
+      + '<div class="roll-badges"><span class="roll-b">R'+String(r.roll).padStart(3,'0')+'</span><span class="roll-b">'+r.count+' 张</span></div></div>'
+      + '<div class="roll-meta"><div class="roll-nm">'+(r.film||'暗房胶卷')+'</div><div class="roll-dt">'+(r.date||r.lens||'100MFILM')+'</div></div></button>'
+    ).join('');
+  }else{
+    hr.style.display = 'none';
+    hg.style.display = 'grid';
+    document.getElementById('homeEmpty').style.display = homeList.length ? 'none' : 'block';
+    hg.innerHTML = homeList.map((p,i)=>
+      '<div class="tile" onclick="openDetail(\'home\','+i+')"><img loading="lazy" src="'+thumbURL(p)+'" alt="">'
+      + (p.roll > 0 ? '<span class="roll-tag">R'+String(p.roll).padStart(3,'0')+'</span>' : '')
+      + (S.favs.has(p.id) ? '<span class="fav-star">★</span>' : '')
+      + '</div>'
+    ).join('');
+  }
 
   const sdList = S.cameraPhotos.length ? S.cameraPhotos : S.localPhotos;
   const sg = document.getElementById('sdGrid');
@@ -1261,7 +1542,9 @@ function downloadSelectedZip(){
 
 /* ====== FILMSTRIP VIEWER & EXIF DARK MAP ====== */
 function openDetail(src, idx){
-  S.detailList = (src === 'sd' && S.cameraPhotos.length) ? S.cameraPhotos : mergedGallery();
+  if(src === 'roll') S.detailList = S.rollPhotos;
+  else if(src === 'sd' && S.cameraPhotos.length) S.detailList = S.cameraPhotos;
+  else S.detailList = filteredHomeGallery();
   if(!S.detailList.length) return;
   S.detailIdx = Math.max(0, Math.min(idx, S.detailList.length - 1));
   document.getElementById('scr-detail').classList.add('active');
@@ -1476,6 +1759,38 @@ function renderGradedToCanvas(img, canvas, maxEdge, preset, intensity, adj){
     const idata = ctx.getImageData(0, 0, w, h);
     applyColorGradeToImageData(idata, preset, intensity, adj);
     ctx.putImageData(idata, 0, 0);
+
+    // Authentic CineStill 800T red-orange halation bloom around bright highlights
+    if(preset && preset.id === '800t' && intensity > 1){
+      const k = Math.max(0, Math.min(1, intensity / 100));
+      const hw = Math.max(16, Math.round(w * 0.25));
+      const hh = Math.max(16, Math.round(h * 0.25));
+      const hc = document.createElement('canvas');
+      hc.width = hw; hc.height = hh;
+      const hctx = hc.getContext('2d', {willReadFrequently:true});
+      hctx.drawImage(canvas, 0, 0, hw, hh);
+      const hd = hctx.getImageData(0, 0, hw, hh);
+      const hp = hd.data;
+      for(let i=0;i<hp.length;i+=4){
+        const lum = 0.299*hp[i] + 0.587*hp[i+1] + 0.114*hp[i+2];
+        if(lum > 202){
+          const f = Math.min(1, (lum - 202) / 53) * k;
+          hp[i]   = Math.round(255 * f);
+          hp[i+1] = Math.round(58 * f);
+          hp[i+2] = Math.round(14 * f);
+          hp[i+3] = Math.round(215 * f);
+        }else{
+          hp[i]=hp[i+1]=hp[i+2]=hp[i+3]=0;
+        }
+      }
+      hctx.putImageData(hd, 0, 0);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.filter = 'blur(' + Math.max(4, Math.round(Math.max(w,h) * 0.014)) + 'px)';
+      ctx.drawImage(hc, 0, 0, w, h);
+      ctx.restore();
+    }
+
     if(adj.vig > 0){
       const g = ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*0.25,w/2,h/2,Math.max(w,h)*0.72);
       g.addColorStop(0,'rgba(0,0,0,0)');
@@ -1496,19 +1811,21 @@ function loadCORSImage(url){
   });
 }
 
-async function openEditor(mode){
-  const p = currentPhoto(); if(!p) return;
+async function openEditor(mode, presetId){
+  const p = currentPhoto() || mergedGallery()[0];
+  if(!p){ toast('图库暂无可调色照片'); return; }
   S.edPhoto = p;
   S.edMode = mode || 'looks';
-  S.edCat = 'color';
+  const initLook = LOOKS.find(l=>l.id === (presetId || 'cls')) || LOOKS[2];
+  S.edCat = initLook.cat;
   S.edFavOnly = false;
-  S.edLookID = 'cls';
+  S.edLookID = initLook.id;
   S.edLookInt = 100;
-  S.edAdj = {ev:0,cont:0,hi:0,sh:0,sat:0,warm:0,tint:0,vig:0,sharp:0,grain:0};
+  S.edAdj = {ev:0,cont:0,hi:0,sh:0,sat:0,warm:0,tint:0,vig:0,sharp:0,grain:presetId ? initLook.grain : 0};
   S.edAdjIdx = 0;
   document.getElementById('edMicro').classList.remove('show');
   document.getElementById('scr-editor').classList.add('active');
-  setEditorTab(mode === 'adjust' ? 'adjust' : 'color');
+  setEditorTab(mode === 'adjust' ? 'adjust' : S.edCat);
 
   try{
     S.edImg = await loadCORSImage(fileURL(p, false));
@@ -1679,35 +1996,130 @@ async function saveEditedPhoto(){
   }, 'image/jpeg', 0.94);
 }
 
-/* ====== LEICA LOOKS LIBRARY & SPLIT-SCREEN WIRELESS CAMERA INSTALLER ====== */
+/* ====== FILM-SIMULATION-STYLED LEICA COLOR STUDIO (PURE PHONE SIDE) ====== */
+const BOX_STYLES = {
+  brs:  {bg:'#d4a036',top:'#1b1d22',tInk:'#fff',s1:'#e30613',s2:'#f3d47e',ink:'#16181c',sub:'#3d3014',brand:'LEICA COLOR',head:'BRASS',fl:'BRS',fr:'GOLDEN 35',dot:true},
+  cls:  {bg:'#224a3e',top:'#121917',tInk:'#fff',s1:'#ece4d2',s2:'#c84a2c',ink:'#f4f2ec',sub:'#b6cebf',brand:'LEICA COLOR',head:'CLASSIC',fl:'CLS',fr:'CINE 35',dot:true},
+  cnt:  {bg:'#eae3d7',top:'#c8604e',tInk:'#fff',s1:'#1e2228',s2:'#e59d84',ink:'#1a1c20',sub:'#5c554d',brand:'LEICA COLOR',head:'MODERN',fl:'CNT',fr:'NATURAL',dot:true},
+  chr:  {bg:'#b82328',top:'#191b20',tInk:'#fff',s1:'#eab926',s2:'#f4ece0',ink:'#fff6e4',sub:'#f3c878',brand:'LEICA SLIDE',head:'CHROME',fl:'CHR',fr:'E-6 70s',dot:true},
+  etn:  {bg:'#222d3a',top:'#12171e',tInk:'#fff',s1:'#c97c3a',s2:'#7e93a8',ink:'#f3f6fa',sub:'#a8b8c8',brand:'LEICA COLOR',head:'ETERNAL',fl:'ETN',fr:'SLATE 400',dot:true},
+  sel:  {bg:'#dfd8cc',top:'#4c443c',tInk:'#fff',s1:'#9a8b78',s2:'#201e1c',ink:'#221e1a',sub:'#5a5248',brand:'LEICA MONO',head:'SELENIUM',fl:'SEL',fr:'SILVER B&W',dot:true},
+  blu:  {bg:'#23466e',top:'#13243a',tInk:'#fff',s1:'#7ab4e8',s2:'#dceaf8',ink:'#f0f6fc',sub:'#a8c8e8',brand:'LEICA MONO',head:'BLUE',fl:'BLU',fr:'STEEL MONO',dot:true},
+  sep:  {bg:'#e4d2b7',top:'#6e482a',tInk:'#fff',s1:'#a87446',s2:'#2b1d12',ink:'#2a1c11',sub:'#644830',brand:'LEICA MONO',head:'SEPIA',fl:'SEP',fr:'ARCHIVAL',dot:true},
+  bwh:  {bg:'#171a1f',top:'#f2f4f8',tInk:'#141618',s1:'#e30613',s2:'#68707a',ink:'#f6f8fa',sub:'#9aa2ac',brand:'MONOCHROM',head:'B&W HC',fl:'BWH',fr:'HIGH CON',dot:true},
+  g200: {bg:'#e6b01e',top:'#e6b01e',tInk:'#141618',s1:'#c42622',s2:'#1a1c20',ink:'#141618',sub:'#3d2e0a',brand:'Kodacolor',head:'Gold 200',fl:'C-41',fr:'135-36',dot:false},
+  p400: {bg:'#e6dfd0',top:'#e69020',tInk:'#141618',s1:'#cc441a',s2:'#201e1c',ink:'#1a1c1e',sub:'#544c40',brand:'Kodak Prof.',head:'PORTRA 400',fl:'C-41',fr:'ISO 400',dot:false},
+  '800t':{bg:'#d9232b',top:'#141418',tInk:'#fff',s1:'#141418',s2:'#48b0e2',ink:'#fff',sub:'#ffe0dc',brand:'CineStill',head:'800T',fl:'ECN-2',fr:'3200K',sprockets:true}
+};
+
+function looksForCat(cat){
+  return LOOKS.filter(l=>l.cat === cat);
+}
+function currentLooksLabPreset(){
+  const list = looksForCat(S.flabCat);
+  return list[Math.max(0, Math.min(S.flabIdx, list.length - 1))] || LOOKS[0];
+}
+function buildFilmBoxHTML(l, compact){
+  const b = BOX_STYLES[l.id] || BOX_STYLES.brs;
+  if(b.sprockets){
+    const sp = '<i></i>'.repeat(compact ? 4 : 7);
+    if(compact){
+      return '<div style="flex:1;background:'+b.bg+';display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:3px 0">'
+        + '<div style="display:flex;gap:3px">'+('<i></i>'.repeat(4)).replace(/<i><\/i>/g,'<span style="width:6px;height:3.5px;border-radius:1px;background:#141418;display:block"></span>')+'</div>'
+        + '<div style="font-size:12px;font-weight:800;color:#fff">'+l.code+'</div>'
+        + '<div style="display:flex;gap:3px">'+('<i></i>'.repeat(4)).replace(/<i><\/i>/g,'<span style="width:6px;height:3.5px;border-radius:1px;background:#141418;display:block"></span>')+'</div></div>';
+    }
+    return '<div class="fbox-sprockets">'+sp+'</div>'
+      + '<div class="fbox-mid">'
+      + '<div style="font-size:15px;font-weight:600;color:#fff">'+b.brand+'</div>'
+      + '<div class="fbox-big" style="color:#fff;font-size:44px">800T</div>'
+      + '<div class="fbox-cine-pill">TUNGSTEN 3200K</div>'
+      + '<div style="font-size:10px;font-weight:600;color:'+b.sub+';margin-top:3px;font-family:ui-monospace,monospace">135 · 36 EXP</div>'
+      + '</div><div class="fbox-sprockets">'+sp+'</div>';
+  }
+  if(compact){
+    return '<div style="height:12px;background:'+b.top+'"></div>'
+      + '<div style="height:3px;background:'+b.s1+'"></div>'
+      + '<div style="flex:1;background:'+b.bg+';display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:'+b.ink+'">'+l.code+'</div>';
+  }
+  return '<div class="fbox-top" style="background:'+b.top+';color:'+b.tInk+'">'
+    + '<span class="fbox-brand">'+(b.dot?'<span class="fbox-dot"></span>':'')+b.brand+'</span>'
+    + '<span class="fbox-code-sm">'+b.fl+'</span></div>'
+    + '<div class="fbox-st1" style="background:'+b.s1+'"></div>'
+    + '<div class="fbox-st2" style="background:'+b.s2+'"></div>'
+    + '<div class="fbox-mid" style="background:'+b.bg+'">'
+    + '<div class="fbox-big" style="color:'+b.ink+'">'+l.code+'</div>'
+    + '<div class="fbox-sub" style="color:'+b.sub+'">'+b.head+'</div>'
+    + '</div>'
+    + '<div class="fbox-foot" style="background:'+b.bg+';color:'+b.ink+'">'
+    + '<span>'+l.name+'</span><span style="color:'+b.sub+';font-family:ui-monospace,monospace">'+b.fr+'</span></div>';
+}
+
 function openLooksLibrary(){
   document.getElementById('scr-looks').classList.add('active');
   renderLooksLibrary();
-  if(S.connected) fetchJSON('/api/looks', 3000).then(r=>{S.slots=r.slots||[];renderLooksLibrary();}).catch(()=>{});
 }
 function closeLooksLibrary(){ document.getElementById('scr-looks').classList.remove('active'); }
 
+function setLooksLabCat(cat){
+  S.flabCat = cat;
+  S.flabIdx = 0;
+  renderLooksLibrary();
+}
+function stepLooksLab(delta){
+  const list = looksForCat(S.flabCat);
+  S.flabIdx = Math.max(0, Math.min(list.length - 1, S.flabIdx + delta));
+  renderLooksLibrary();
+}
+function jumpLooksLab(idx){
+  const list = looksForCat(S.flabCat);
+  S.flabIdx = Math.max(0, Math.min(list.length - 1, idx));
+  renderLooksLibrary();
+}
+
 function renderLooksLibrary(){
-  const slots = S.slots.length ? S.slots : [0,1,2,3,4,5].map(i=>({slot:i,used:false,code:''}));
-  document.getElementById('looksSlots').innerHTML = slots.map(s=>{
-    const lk = s.used ? LOOKS.find(x=>x.code===s.code) : null;
-    const click = lk ? ' onclick="openSplitView(\''+lk.id+'\')" style="cursor:pointer"' : '';
-    return '<div class="slot-chip'+(s.used?' used':'')+'"'+click+'><span class="sn">槽位 '+(s.slot+1)+'</span>'
-      + (s.used ? '<span class="stack-code"><span class="l1">'+(lk && lk.cat==='film'?'FILM':'LEICA')+'</span><span class="l2">'+s.code+'</span></span>' : '<span style="color:#4a4a50">—</span>')
-      + '</div>';
+  ['color','monochrome','film'].forEach(c=>{
+    const el = document.getElementById('flab-tab-'+c);
+    if(el) el.classList.toggle('on', S.flabCat === c);
+  });
+  const list = looksForCat(S.flabCat);
+  if(S.flabIdx >= list.length) S.flabIdx = 0;
+  const cur = list[S.flabIdx] || LOOKS[0];
+
+  const cardsEl = document.getElementById('flabCards');
+  cardsEl.innerHTML = list.map((l, idx)=>{
+    const rel = idx - S.flabIdx;
+    const dist = Math.abs(rel);
+    if(dist > 2) return '';
+    const isHero = (rel === 0);
+    const tx = rel * 194;
+    const sc = isHero ? 1 : (dist === 1 ? 0.76 : 0.62);
+    const op = isHero ? 1 : (dist === 1 ? 0.56 : 0.16);
+    const flt = isHero ? 'none' : 'saturate(0.24) brightness(0.76)';
+    const b = BOX_STYLES[l.id] || BOX_STYLES.brs;
+    const onclick = isHero ? ('openSplitView(\''+l.id+'\')') : ('jumpLooksLab('+idx+')');
+    return '<div class="flab-card'+(isHero?'':' side')+'" style="background:'+b.bg+';transform:translateX('+tx+'px) scale('+sc+');opacity:'+op+';filter:'+flt+';z-index:'+(10-dist)+'" onclick="'+onclick+'">'
+      + buildFilmBoxHTML(l, false) + '</div>';
   }).join('');
 
-  const cats = [{k:'color',t:'徕卡色彩风格'},{k:'monochrome',t:'徕卡黑白风格'},{k:'film',t:'经典胶片模拟'}];
-  document.getElementById('looksList').innerHTML = cats.map(c=>{
-    const rows = LOOKS.filter(l=>l.cat===c.k).map(l=>{
-      const inst = S.slots.find(s=>s.used && s.code===l.code);
-      return '<button class="lk-row" onclick="openSplitView(\''+l.id+'\')">'
-        + '<div class="lk-badge-sq"><span class="stack-code"><span class="l1">'+(l.cat==='film'?'FILM':'LEICA')+'</span><span class="l2">'+l.code+'</span></span></div>'
-        + '<div class="lk-row-info"><div class="lk-row-name"><span>'+l.name+'</span>'+(inst?'<span class="lk-slot-tag">槽位 '+(inst.slot+1)+'</span>':'')+'</div>'
-        + '<div class="lk-row-desc">'+l.desc+'</div></div><span style="color:#6e6e74;font-size:18px">›</span></button>';
-    }).join('');
-    return '<div class="lk-list-sec">'+c.t+'</div>' + rows;
-  }).join('');
+  document.getElementById('flabPrev').style.visibility = S.flabIdx > 0 ? 'visible' : 'hidden';
+  document.getElementById('flabNext').style.visibility = (S.flabIdx + 1 < list.length) ? 'visible' : 'hidden';
+  document.getElementById('flabName').textContent = cur.name;
+  document.getElementById('flabSub').textContent = (cur.cat === 'film' ? 'FILM ' : 'LEICA ') + cur.code;
+  document.getElementById('flabDesc').textContent = cur.desc;
+  document.getElementById('flabDots').innerHTML = list.map((_,i)=>
+    '<span class="'+(i===S.flabIdx?'on':'')+'"></span>'
+  ).join('');
+  document.getElementById('flabMini').innerHTML = list.map((l,i)=>
+    '<button class="flab-mini'+(i===S.flabIdx?' on':'')+'" onclick="jumpLooksLab('+i+')">'
+    + '<div class="flab-mini-box">'+buildFilmBoxHTML(l, true)+'</div><span>'+l.code+'</span></button>'
+  ).join('');
+}
+
+function applyLookInEditor(id){
+  closeSplitView();
+  closeLooksLibrary();
+  openEditor('looks', id);
 }
 
 async function openSplitView(id){
@@ -1715,14 +2127,12 @@ async function openSplitView(id){
   S.spLook = l;
   S.spSampleIdx = 0;
   S.spRatio = 0.5;
-  const inst = S.slots.find(s=>s.used && s.code===l.code);
-  const empty = S.slots.find(s=>!s.used);
-  S.spSlot = inst ? inst.slot : (empty ? empty.slot : 0);
 
-  document.getElementById('spName').textContent = l.short;
+  document.getElementById('spName').textContent = l.name;
   document.getElementById('spPrefix').textContent = l.cat === 'film' ? 'FILM' : 'LEICA';
   document.getElementById('spCode').textContent = l.code;
   document.getElementById('spDesc').textContent = l.desc;
+  document.getElementById('spApplyBtn').textContent = '应用「' + l.name + '」调色';
   document.getElementById('scr-split').classList.add('active');
   renderSplitControls();
   await renderSplitCanvases();
@@ -1734,18 +2144,9 @@ function renderSplitControls(){
   document.getElementById('spSamples').innerHTML = samples.map((p,i)=>
     '<button class="sample-btn'+(i===S.spSampleIdx?' on':'')+'" onclick="pickSplitSample('+i+')"><img src="'+thumbURL(p)+'" alt=""></button>'
   ).join('');
-
-  document.getElementById('spSlotPills').innerHTML = [0,1,2,3,4,5].map(i=>
-    '<button class="'+(i===S.spSlot?'on':'')+'" onclick="pickSplitSlot('+i+')">'+(i+1)+'</button>'
-  ).join('');
-
-  const inst = S.slots.find(s=>s.used && s.slot===S.spSlot && s.code===S.spLook.code);
-  document.getElementById('spInstallBtn').textContent = '传输到 LEICA M11（槽位 ' + (S.spSlot+1) + '）';
-  document.getElementById('spRemoveBtn').style.display = inst ? 'block' : 'none';
 }
 
 function pickSplitSample(i){ S.spSampleIdx = i; renderSplitControls(); renderSplitCanvases(); }
-function pickSplitSlot(i){ S.spSlot = i; renderSplitControls(); }
 
 function updateSplitClip(){
   const pct = Math.round(S.spRatio * 100);
@@ -1767,48 +2168,11 @@ async function renderSplitCanvases(){
   }catch(e){}
 }
 
-async function installLookToCamera(){
-  const l = S.spLook;
-  const btn = document.getElementById('spInstallBtn');
-  btn.textContent = '正在传输...';
-  const qs = 'slot=' + S.spSlot
-    + '&code=' + encodeURIComponent(l.code)
-    + '&name=' + encodeURIComponent(l.enName)
-    + '&desc=' + encodeURIComponent(l.enDesc.slice(0,48))
-    + '&accent=' + encodeURIComponent(l.accent)
-    + '&p=' + encodeURIComponent(l.p);
-  try{
-    const r = await fetch(apiURL('/api/looks/install?' + qs), {method:'POST'});
-    const j = await r.json();
-    if(!j.ok) throw new Error('err');
-    const lk = await fetchJSON('/api/looks', 3000);
-    S.slots = lk.slots || [];
-    renderLooksLibrary();
-    renderSplitControls();
-    toast('已安装「' + l.name + '」到槽位 ' + (S.spSlot+1));
-  }catch(e){
-    renderSplitControls();
-    toast('安装失败 · 请检查 NX2000-ESP32 Wi-Fi');
-  }
-}
-
-async function removeLookFromCamera(){
-  try{
-    await fetch(apiURL('/api/looks/delete?slot=' + S.spSlot), {method:'POST'});
-    const lk = await fetchJSON('/api/looks', 3000);
-    S.slots = lk.slots || [];
-    renderLooksLibrary();
-    renderSplitControls();
-    toast('已清空槽位 ' + (S.spSlot+1));
-  }catch(e){
-    toast('移除失败');
-  }
-}
-
 /* ====== SETTINGS ====== */
 function openSettings(){
   document.getElementById('swAutoSync').checked = S.autoSync;
   document.getElementById('swAutoSave').checked = S.autoSave;
+  document.getElementById('swSyncGeo').checked = S.syncGeo;
   document.getElementById('setScope').textContent = S.scope==='film'?'仅胶卷冲扫':S.scope==='cam'?'仅相机原片':'全部新照片';
   document.getElementById('inHost').value = S.base || location.origin;
   renderHeaderStates();
@@ -1818,8 +2182,11 @@ function closeSettings(){ document.getElementById('scr-settings').classList.remo
 function savePrefs(){
   S.autoSync = document.getElementById('swAutoSync').checked;
   S.autoSave = document.getElementById('swAutoSave').checked;
+  S.syncGeo = document.getElementById('swSyncGeo').checked;
   localStorage.setItem('leica_autosync', S.autoSync ? '1' : '0');
   localStorage.setItem('leica_autosave', S.autoSave ? '1' : '0');
+  localStorage.setItem('leica_syncgeo', S.syncGeo ? '1' : '0');
+  if(S.syncGeo && S.connected) syncPhoneGeoToCamera(false);
 }
 function cycleScope(){
   const order = ['all','film','cam'];
@@ -1874,6 +2241,17 @@ function applyCameraHost(){
       openInfoSheet();
     }
   }, {passive:true});
+
+  /* Swipe support on Film-Box Leica Color carousel */
+  const fsStage = document.getElementById('flabStage');
+  if(fsStage){
+    let fx = 0;
+    fsStage.addEventListener('touchstart', e=>{ fx = e.touches[0].clientX; }, {passive:true});
+    fsStage.addEventListener('touchend', e=>{
+      const dx = e.changedTouches[0].clientX - fx;
+      if(Math.abs(dx) > 40) stepLooksLab(dx < 0 ? 1 : -1);
+    }, {passive:true});
+  }
 
   /* Infinite-scroll pagination listeners for unlimited SD card galleries */
   ['#scr-home .scroll', '#scr-transfer .cam-sheet'].forEach(sel=>{

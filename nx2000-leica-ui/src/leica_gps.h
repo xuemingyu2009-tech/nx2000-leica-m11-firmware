@@ -38,6 +38,9 @@ static uint32_t g_gps_utc_sync_ms = 0;    /* monotonic_ms() when g_gps_utc_epoch
 static uint32_t g_gps_last_raw_epoch = 0; /* Last raw NMEA epoch so cached duty-sleep doesn't freeze clock */
 static int32_t  g_gps_last_lat_e5 = 0;    /* Last valid fix lat for timezone lookup */
 static int32_t  g_gps_last_lon_e5 = 0;    /* Last valid fix lon for timezone lookup */
+static int      g_phone_tz_valid = 0;     /* 1 when phone synced exact timezone offset (minutes) */
+static int      g_phone_tz_min = 0;       /* Signed UTC offset in minutes from phone (e.g. +480) */
+static uint32_t g_phone_last_epoch = 0;   /* Last phone-synced UTC epoch */
 static uint32_t g_esp_up_base = 0;        /* Anchored ESP32 uptime (seconds) */
 static uint32_t g_esp_up_sync_ms = 0;     /* monotonic_ms() when g_esp_up_base was anchored */
 static uint32_t g_esp_up_raw = 0;         /* Last raw UP= from ESP32 */
@@ -544,56 +547,119 @@ static void gps_request_search(void) {
     g_gps.search_pulse = 1;
 }
 
-/* Non-blocking fast RAM file read (/tmp/m11_gps.txt pushed by ESP32-S3) */
+/* Non-blocking fast RAM file read (/tmp/m11_gps.txt from ESP32-S3 + /tmp/m11_phone_geo.txt fallback from Phone) */
 static int gps_poll_file(void) {
 #ifdef HOST_PREVIEW
     return 0;
 #else
-    long fd = sc3(SYS_OPEN, (long)"/tmp/m11_gps.txt", O_RDONLY, 0);
-    if (fd < 0) return 0;
-    char buf[448];
-    long n = sc3(SYS_READ, fd, (long)buf, (long)(sizeof(buf) - 1));
-    sc1(SYS_CLOSE, fd);
-    if (n <= 0) return 0;
-    buf[n] = 0;
-
     GpsState ng;
     memset(&ng, 0, sizeof(ng));
     ng.search_pulse = g_gps.search_pulse;
     int seen_up = 0;
-    for (int i = 0; i < (int)n; i++) {
-        if (i == 0 || buf[i - 1] == '\n' || buf[i - 1] == '\r') {
-            int eq = i;
-            while (eq < (int)n && buf[eq] != '=' && buf[eq] != '\n') eq++;
-            if (eq >= (int)n || buf[eq] != '=') continue;
-            int end = eq + 1;
-            while (end < (int)n && buf[end] != '\n' && buf[end] != '\r') end++;
-            char val[24];
-            int vl = end - (eq + 1);
-            if (vl >= (int)sizeof(val)) vl = (int)sizeof(val) - 1;
-            for (int k = 0; k < vl; k++) val[k] = buf[eq + 1 + k];
-            val[vl] = 0;
-            int kl = eq - i;
-            if (kl == 4 && buf[i]=='L' && buf[i+1]=='I' && buf[i+2]=='N' && buf[i+3]=='K') ng.link = gps_parse_int(val) ? 1 : 0;
-            else if (kl == 5 && buf[i]=='S' && buf[i+1]=='L' && buf[i+2]=='E' && buf[i+3]=='E' && buf[i+4]=='P') ng.sleeping = gps_parse_int(val) ? 1 : 0;
-            else if (kl == 2 && buf[i]=='U' && buf[i+1]=='P') { ng.esp_up_sec = (uint32_t)gps_parse_int(val); seen_up = 1; }
-            else if (kl == 3 && buf[i]=='S' && buf[i+1]=='L' && buf[i+2]=='P') ng.esp_slp_sec = (uint32_t)gps_parse_int(val);
-            else if (kl == 3 && buf[i]=='F' && buf[i+1]=='I' && buf[i+2]=='X') ng.fix = gps_parse_int(val) ? 1 : 0;
-            else if (kl == 3 && buf[i]=='L' && buf[i+1]=='A' && buf[i+2]=='T') ng.lat_e5 = gps_parse_e5(val);
-            else if (kl == 3 && buf[i]=='L' && buf[i+1]=='O' && buf[i+2]=='N') ng.lon_e5 = gps_parse_e5(val);
-            else if (kl == 3 && buf[i]=='A' && buf[i+1]=='L' && buf[i+2]=='T') ng.alt_m = gps_parse_int(val);
-            else if (kl == 4 && buf[i]=='S' && buf[i+1]=='A' && buf[i+2]=='T') ng.sats = gps_parse_int(val);
-            else if (kl == 3 && buf[i]=='V' && buf[i+1]=='I' && buf[i+2]=='S') ng.vis_sats = gps_parse_int(val);
-            else if (kl == 4 && buf[i]=='G' && buf[i+1]=='U' && buf[i+2]=='S' && buf[i+3]=='E') ng.gps_used = gps_parse_int(val);
-            else if (kl == 4 && buf[i]=='B' && buf[i+1]=='U' && buf[i+2]=='S' && buf[i+3]=='E') ng.bd_used = gps_parse_int(val);
-            else if (kl == 4 && buf[i]=='G' && buf[i+1]=='S' && buf[i+2]=='I' && buf[i+3]=='G') ng.gps_sig = gps_parse_int(val);
-            else if (kl == 4 && buf[i]=='B' && buf[i+1]=='S' && buf[i+2]=='I' && buf[i+3]=='G') ng.bd_sig = gps_parse_int(val);
-            else if (kl == 4 && buf[i]=='G' && buf[i+1]=='V' && buf[i+2]=='I' && buf[i+3]=='S') ng.gps_vis = gps_parse_int(val);
-            else if (kl == 4 && buf[i]=='B' && buf[i+1]=='V' && buf[i+2]=='I' && buf[i+3]=='S') ng.bd_vis = gps_parse_int(val);
-            else if (kl == 2 && buf[i]=='R' && buf[i+1]=='X') ng.rx_cnt = (uint32_t)gps_parse_int(val);
-            else if (kl == 4 && buf[i]=='T' && buf[i+1]=='I' && buf[i+2]=='M') str_copy(ng.utc_time, val, sizeof(ng.utc_time));
-            else if (kl == 4 && buf[i]=='D' && buf[i+1]=='A' && buf[i+2]=='T') str_copy(ng.utc_date, val, sizeof(ng.utc_date));
+    int has_esp_file = 0;
+
+    long fd = sc3(SYS_OPEN, (long)"/tmp/m11_gps.txt", O_RDONLY, 0);
+    if (fd >= 0) {
+        char buf[448];
+        long n = sc3(SYS_READ, fd, (long)buf, (long)(sizeof(buf) - 1));
+        sc1(SYS_CLOSE, fd);
+        if (n > 0) {
+            has_esp_file = 1;
+            buf[n] = 0;
+            for (int i = 0; i < (int)n; i++) {
+                if (i == 0 || buf[i - 1] == '\n' || buf[i - 1] == '\r') {
+                    int eq = i;
+                    while (eq < (int)n && buf[eq] != '=' && buf[eq] != '\n') eq++;
+                    if (eq >= (int)n || buf[eq] != '=') continue;
+                    int end = eq + 1;
+                    while (end < (int)n && buf[end] != '\n' && buf[end] != '\r') end++;
+                    char val[24];
+                    int vl = end - (eq + 1);
+                    if (vl >= (int)sizeof(val)) vl = (int)sizeof(val) - 1;
+                    for (int k = 0; k < vl; k++) val[k] = buf[eq + 1 + k];
+                    val[vl] = 0;
+                    int kl = eq - i;
+                    if (kl == 4 && buf[i]=='L' && buf[i+1]=='I' && buf[i+2]=='N' && buf[i+3]=='K') ng.link = gps_parse_int(val) ? 1 : 0;
+                    else if (kl == 5 && buf[i]=='S' && buf[i+1]=='L' && buf[i+2]=='E' && buf[i+3]=='E' && buf[i+4]=='P') ng.sleeping = gps_parse_int(val) ? 1 : 0;
+                    else if (kl == 2 && buf[i]=='U' && buf[i+1]=='P') { ng.esp_up_sec = (uint32_t)gps_parse_int(val); seen_up = 1; }
+                    else if (kl == 3 && buf[i]=='S' && buf[i+1]=='L' && buf[i+2]=='P') ng.esp_slp_sec = (uint32_t)gps_parse_int(val);
+                    else if (kl == 3 && buf[i]=='F' && buf[i+1]=='I' && buf[i+2]=='X') ng.fix = gps_parse_int(val) ? 1 : 0;
+                    else if (kl == 3 && buf[i]=='L' && buf[i+1]=='A' && buf[i+2]=='T') ng.lat_e5 = gps_parse_e5(val);
+                    else if (kl == 3 && buf[i]=='L' && buf[i+1]=='O' && buf[i+2]=='N') ng.lon_e5 = gps_parse_e5(val);
+                    else if (kl == 3 && buf[i]=='A' && buf[i+1]=='L' && buf[i+2]=='T') ng.alt_m = gps_parse_int(val);
+                    else if (kl == 4 && buf[i]=='S' && buf[i+1]=='A' && buf[i+2]=='T') ng.sats = gps_parse_int(val);
+                    else if (kl == 3 && buf[i]=='V' && buf[i+1]=='I' && buf[i+2]=='S') ng.vis_sats = gps_parse_int(val);
+                    else if (kl == 4 && buf[i]=='G' && buf[i+1]=='U' && buf[i+2]=='S' && buf[i+3]=='E') ng.gps_used = gps_parse_int(val);
+                    else if (kl == 4 && buf[i]=='B' && buf[i+1]=='U' && buf[i+2]=='S' && buf[i+3]=='E') ng.bd_used = gps_parse_int(val);
+                    else if (kl == 4 && buf[i]=='G' && buf[i+1]=='S' && buf[i+2]=='I' && buf[i+3]=='G') ng.gps_sig = gps_parse_int(val);
+                    else if (kl == 4 && buf[i]=='B' && buf[i+1]=='S' && buf[i+2]=='I' && buf[i+3]=='G') ng.bd_sig = gps_parse_int(val);
+                    else if (kl == 4 && buf[i]=='G' && buf[i+1]=='V' && buf[i+2]=='I' && buf[i+3]=='S') ng.gps_vis = gps_parse_int(val);
+                    else if (kl == 4 && buf[i]=='B' && buf[i+1]=='V' && buf[i+2]=='I' && buf[i+3]=='S') ng.bd_vis = gps_parse_int(val);
+                    else if (kl == 2 && buf[i]=='R' && buf[i+1]=='X') ng.rx_cnt = (uint32_t)gps_parse_int(val);
+                    else if (kl == 4 && buf[i]=='T' && buf[i+1]=='I' && buf[i+2]=='M') str_copy(ng.utc_time, val, sizeof(ng.utc_time));
+                    else if (kl == 4 && buf[i]=='D' && buf[i+1]=='A' && buf[i+2]=='T') str_copy(ng.utc_date, val, sizeof(ng.utc_date));
+                }
+            }
         }
+    }
+
+    /* Check phone-pushed timestamp & GPS (/tmp/m11_phone_geo.txt from Leica FOTOS /api/sync_geo) */
+    int has_phone_file = 0;
+    uint32_t ph_ep = 0;
+    int32_t ph_lat_e5 = 0, ph_lon_e5 = 0, ph_alt_m = 0;
+    int ph_tz_seen = 0, ph_tz_min = 0;
+    long pfd = sc3(SYS_OPEN, (long)"/tmp/m11_phone_geo.txt", O_RDONLY, 0);
+    if (pfd >= 0) {
+        char pbuf[256];
+        long pn = sc3(SYS_READ, pfd, (long)pbuf, (long)(sizeof(pbuf) - 1));
+        sc1(SYS_CLOSE, pfd);
+        if (pn > 0) {
+            has_phone_file = 1;
+            pbuf[pn] = 0;
+            for (int i = 0; i < (int)pn; i++) {
+                if (i == 0 || pbuf[i - 1] == '\n' || pbuf[i - 1] == '\r') {
+                    int eq = i;
+                    while (eq < (int)pn && pbuf[eq] != '=' && pbuf[eq] != '\n') eq++;
+                    if (eq >= (int)pn || pbuf[eq] != '=') continue;
+                    int end = eq + 1;
+                    while (end < (int)pn && pbuf[end] != '\n' && pbuf[end] != '\r') end++;
+                    char val[24];
+                    int vl = end - (eq + 1);
+                    if (vl >= (int)sizeof(val)) vl = (int)sizeof(val) - 1;
+                    for (int k = 0; k < vl; k++) val[k] = pbuf[eq + 1 + k];
+                    val[vl] = 0;
+                    int kl = eq - i;
+                    if (kl == 5 && pbuf[i]=='E' && pbuf[i+1]=='P' && pbuf[i+2]=='O' && pbuf[i+3]=='C' && pbuf[i+4]=='H') {
+                        uint32_t v = 0;
+                        for (int k = 0; val[k] >= '0' && val[k] <= '9'; k++) v = v * 10u + (uint32_t)(val[k] - '0');
+                        ph_ep = v;
+                    } else if (kl == 6 && pbuf[i]=='T' && pbuf[i+1]=='Z' && pbuf[i+2]=='_' && pbuf[i+3]=='M' && pbuf[i+4]=='I' && pbuf[i+5]=='N') {
+                        ph_tz_min = gps_parse_int(val);
+                        ph_tz_seen = 1;
+                    } else if (kl == 3 && pbuf[i]=='L' && pbuf[i+1]=='A' && pbuf[i+2]=='T') ph_lat_e5 = gps_parse_e5(val);
+                    else if (kl == 3 && pbuf[i]=='L' && pbuf[i+1]=='O' && pbuf[i+2]=='N') ph_lon_e5 = gps_parse_e5(val);
+                    else if (kl == 3 && pbuf[i]=='A' && pbuf[i+1]=='L' && pbuf[i+2]=='T') ph_alt_m = gps_parse_int(val);
+                }
+            }
+        }
+    }
+    if (!has_esp_file && !has_phone_file) return 0;
+
+    if (ph_tz_seen && ph_tz_min >= -720 && ph_tz_min <= 840) {
+        g_phone_tz_valid = 1;
+        g_phone_tz_min = ph_tz_min;
+    }
+    if (ph_ep >= 1704067200u && ph_ep != g_phone_last_epoch) {
+        g_phone_last_epoch = ph_ep;
+        g_gps_utc_epoch = ph_ep;
+        g_gps_utc_sync_ms = monotonic_ms();
+    }
+    /* When ESP32 doesn't hold a live hardware fix, seamlessly use phone GPS for EXIF & World Map */
+    if (!ng.fix && (ph_lat_e5 != 0 || ph_lon_e5 != 0)) {
+        ng.fix = 1;
+        ng.lat_e5 = ph_lat_e5;
+        ng.lon_e5 = ph_lon_e5;
+        ng.alt_m = ph_alt_m;
     }
     /* Preserve pending sleep display briefly until ESP32 confirms SLEEP=1 */
     if (g_gps.sleep_pending > 0) {

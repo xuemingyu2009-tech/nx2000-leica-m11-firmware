@@ -31,6 +31,8 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Leica FOTOS 需要访问本地 Wi-Fi 网络以连接 NX2000 相机并传输照片与滤镜风格。</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Leica FOTOS 需要获取手机位置信息，以便将当前 GPS 坐标与准确时间同步到相机，并在导入照片时写入拍摄地点。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Leica FOTOS 需要相册写入权限，以便将拍摄和调色后的原图自动保存到你的照片图库。</string>
 	<key>NSPhotoLibraryUsageDescription</key>

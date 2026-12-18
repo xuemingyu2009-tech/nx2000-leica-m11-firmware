@@ -42,6 +42,7 @@ typedef int int32_t;
 #define SYS_IOCTL 54
 #define SYS_DUP2 63
 #define SYS_GETPPID 64
+#define SYS_SETTIMEOFDAY 79
 #define SYS_MUNMAP 91
 #define SYS_SETPRIORITY 97
 #define SYS_WAIT4 114
@@ -5198,10 +5199,14 @@ static long start_exif_stamp(int xfd, int *out_fd) {
     char local_dt[20];
     local_dt[0] = 0;
     if (do_time) {
-        int32_t tz_lat = do_gps ? g_gps.lat_e5 : g_gps_last_lat_e5;
-        int32_t tz_lon = do_gps ? g_gps.lon_e5 : g_gps_last_lon_e5;
-        int tz_h = gps_tz_hours(tz_lat, tz_lon);
-        int32_t delta = tz_h * 3600;
+        int32_t delta;
+        if (g_phone_tz_valid) {
+            delta = g_phone_tz_min * 60;
+        } else {
+            int32_t tz_lat = do_gps ? g_gps.lat_e5 : g_gps_last_lat_e5;
+            int32_t tz_lon = do_gps ? g_gps.lon_e5 : g_gps_last_lon_e5;
+            delta = gps_tz_hours(tz_lat, tz_lon) * 3600;
+        }
         local_ep = (delta >= 0) ? (utc_ep + (uint32_t)delta) : (utc_ep - (uint32_t)(-delta));
         gps_format_exif_dt(local_ep, local_dt);
     }
@@ -7448,11 +7453,10 @@ void arm_main(void) {
                     enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
                 } else if (ly >= 48 && ly < 94) {
                     int ng = -1;
-                    if (lx >= 50 && lx < 190) ng = FILM_GRP_COLOUR;
-                    else if (lx >= 190 && lx < 330) ng = FILM_GRP_SLIDE;
-                    else if (lx >= 330 && lx < 470) ng = FILM_GRP_BW;
-                    else if (lx >= 470 && lx < 610) ng = FILM_GRP_CINE;
-                    else if (lx >= 610 && lx < 750) ng = FILM_GRP_LOOKS;
+                    if (lx >= 80 && lx < 240) ng = FILM_GRP_COLOUR;
+                    else if (lx >= 240 && lx < 400) ng = FILM_GRP_SLIDE;
+                    else if (lx >= 400 && lx < 560) ng = FILM_GRP_BW;
+                    else if (lx >= 560 && lx < 720) ng = FILM_GRP_CINE;
                     if (ng >= 0 && ng != g_film_browse_grp) {
                         int dir = (ng > g_film_browse_grp) ? 1 : -1;
                         g_film_browse_grp = ng;

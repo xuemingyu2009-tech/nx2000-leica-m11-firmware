@@ -14,8 +14,7 @@ enum {
     FILM_GRP_SLIDE  = 1,
     FILM_GRP_BW     = 2,
     FILM_GRP_CINE   = 3,
-    FILM_GRP_LOOKS  = 4,
-    FILM_GRP_COUNT  = 5
+    FILM_GRP_COUNT  = 4
 };
 
 typedef struct {
@@ -365,19 +364,19 @@ static FilmStock FILM_STOCKS[MFILM_TOTAL_LOOKS] = {
         "CINESTILL", "CineStill 400T", "CINE", "400T", "400T", "ECN-2", "RETRO / DAY",
         "M-Film cine look, cool shadows"
     },
-    /* 17..22: 6 User-Installable Leica Looks (transferred from iPhone Leica FOTOS App!) */
-    { FILM_GRP_LOOKS, 0, 200, 0, 0, 5, 1, 0, 0, 0, 0xFF141820u, 0xFFD49B3Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFD49B3Au, "LEICA", g_clook_name[0], "LEICA", g_clook_code[0], g_clook_code[0], "LOOK", "LEICA LOOK", g_clook_desc[0] },
-    { FILM_GRP_LOOKS, 0, 200, 0, 0, 5, 0, 0, 1, 0, 0xFF141820u, 0xFF3E8E68u, 0xFFE2001Au, 0xFFF4F6F8u, 0xFF3E8E68u, "LEICA", g_clook_name[1], "LEICA", g_clook_code[1], g_clook_code[1], "LOOK", "LEICA LOOK", g_clook_desc[1] },
-    { FILM_GRP_LOOKS, 1, 400, 0, 0, 8, 0, 0, 1, 0, 0xFF141820u, 0xFF9A8B78u, 0xFFE2001Au, 0xFFF4F6F8u, 0xFF9A8B78u, "LEICA", g_clook_name[2], "LEICA", g_clook_code[2], g_clook_code[2], "LOOK", "LEICA LOOK", g_clook_desc[2] },
-    { FILM_GRP_LOOKS, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0xFF141820u, 0xFFE2001Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFE2001Au, "LEICA", g_clook_name[3], "LEICA", g_clook_code[3], g_clook_code[3], "LOOK", "LEICA LOOK", g_clook_desc[3] },
-    { FILM_GRP_LOOKS, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0xFF141820u, 0xFFE2001Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFE2001Au, "LEICA", g_clook_name[4], "LEICA", g_clook_code[4], g_clook_code[4], "LOOK", "LEICA LOOK", g_clook_desc[4] },
-    { FILM_GRP_LOOKS, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0xFF141820u, 0xFFE2001Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFE2001Au, "LEICA", g_clook_name[5], "LEICA", g_clook_code[5], g_clook_code[5], "LOOK", "LEICA LOOK", g_clook_desc[5] }
+    /* 17..22: Reserved slots (hidden from camera UI; Leica Looks live exclusively in Phone App) */
+    { 255, 0, 200, 0, 0, 5, 1, 0, 0, 0, 0xFF141820u, 0xFFD49B3Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFD49B3Au, "LEICA", g_clook_name[0], "LEICA", g_clook_code[0], g_clook_code[0], "LOOK", "LEICA LOOK", g_clook_desc[0] },
+    { 255, 0, 200, 0, 0, 5, 0, 0, 1, 0, 0xFF141820u, 0xFF3E8E68u, 0xFFE2001Au, 0xFFF4F6F8u, 0xFF3E8E68u, "LEICA", g_clook_name[1], "LEICA", g_clook_code[1], g_clook_code[1], "LOOK", "LEICA LOOK", g_clook_desc[1] },
+    { 255, 1, 400, 0, 0, 8, 0, 0, 1, 0, 0xFF141820u, 0xFF9A8B78u, 0xFFE2001Au, 0xFFF4F6F8u, 0xFF9A8B78u, "LEICA", g_clook_name[2], "LEICA", g_clook_code[2], g_clook_code[2], "LOOK", "LEICA LOOK", g_clook_desc[2] },
+    { 255, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0xFF141820u, 0xFFE2001Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFE2001Au, "LEICA", g_clook_name[3], "LEICA", g_clook_code[3], g_clook_code[3], "LOOK", "LEICA LOOK", g_clook_desc[3] },
+    { 255, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0xFF141820u, 0xFFE2001Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFE2001Au, "LEICA", g_clook_name[4], "LEICA", g_clook_code[4], g_clook_code[4], "LOOK", "LEICA LOOK", g_clook_desc[4] },
+    { 255, 0, 200, 0, 0, 0, 0, 0, 0, 0, 0xFF141820u, 0xFFE2001Au, 0xFFE2001Au, 0xFFF4F6F8u, 0xFFE2001Au, "LEICA", g_clook_name[5], "LEICA", g_clook_code[5], g_clook_code[5], "LOOK", "LEICA LOOK", g_clook_desc[5] }
 };
 
-#define FILM_STOCK_COUNT MFILM_TOTAL_LOOKS
+#define FILM_STOCK_COUNT 17
 
 static const char *const FILM_GROUP_NAMES[FILM_GRP_COUNT] = {
-    "COLOUR", "SLIDE", "B&W", "CINE", "LOOKS"
+    "COLOUR", "SLIDE", "B&W", "CINE"
 };
 
 static void film_custom_looks_sync_stock(int slot) {
@@ -1129,8 +1128,8 @@ static void render_film_screen(const CamState *st) {
     draw_top_header(st, "FILM SIMULATION", 1);
     draw_film_rolls_btn(530);
 
-    /* 1. Austere Monochrome Category Tabs (COLOUR | SLIDE | B&W | CINE | LOOKS) */
-    const int tab_cx[FILM_GRP_COUNT] = { 120, 260, 400, 540, 680 };
+    /* 1. Austere Monochrome Category Tabs (COLOUR | SLIDE | B&W | CINE) */
+    const int tab_cx[FILM_GRP_COUNT] = { 160, 320, 480, 640 };
     for (int g = 0; g < FILM_GRP_COUNT; g++) {
         int act = (g == g_film_browse_grp);
         draw_text_center_v(tab_cx[g], 70, FILM_GROUP_NAMES[g], 2, act ? C_WHITE : C_DIM);

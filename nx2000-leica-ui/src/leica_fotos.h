@@ -1034,26 +1034,101 @@ static void fotos_build_raw_path(const char *dir, const char *jpg_name, uint8_t 
     str_cat(out, suf, cap);
 }
 
+static uint32_t fotos_parse_u32(const char *s) {
+    if (!s || !s[0]) return 0u;
+    uint32_t v = 0u;
+    for (int i = 0; s[i] >= '0' && s[i] <= '9' && i < 10; i++) v = v * 10u + (uint32_t)(s[i] - '0');
+    return v;
+}
+
+static void fotos_handle_sync_geo(int cfd, const char *params) {
+    char s_ts[20], s_tz[12], s_lat[24], s_lon[24], s_alt[16], s_acc[16];
+    s_ts[0] = s_tz[0] = s_lat[0] = s_lon[0] = s_alt[0] = s_acc[0] = 0;
+    fotos_find_qparam(params, "ts", s_ts, sizeof(s_ts));
+    fotos_find_qparam(params, "tz", s_tz, sizeof(s_tz));
+    fotos_find_qparam(params, "lat", s_lat, sizeof(s_lat));
+    fotos_find_qparam(params, "lon", s_lon, sizeof(s_lon));
+    fotos_find_qparam(params, "alt", s_alt, sizeof(s_alt));
+    fotos_find_qparam(params, "acc", s_acc, sizeof(s_acc));
+
+    uint32_t ep = fotos_parse_u32(s_ts);
+    int time_ok = 0;
+    int gps_ok = (s_lat[0] != 0 && s_lon[0] != 0);
+
+#ifndef HOST_PREVIEW
+    /* Set NX2000 Linux RAM kernel clock cleanly via SYS_SETTIMEOFDAY (zero NAND writes!) */
+    if (ep >= 1704067200u) {
+        struct { long sec; long usec; } tv;
+        tv.sec = (long)ep;
+        tv.usec = 0;
+        if (sc2(SYS_SETTIMEOFDAY, (long)&tv, 0) == 0) time_ok = 1;
+    }
+    char out[256];
+    out[0] = 0;
+    if (ep >= 1704067200u) {
+        str_cat(out, "EPOCH=", sizeof(out));
+        str_cat(out, s_ts, sizeof(out));
+        str_cat(out, "\n", sizeof(out));
+        time_ok = 1;
+    }
+    if (s_tz[0]) {
+        str_cat(out, "TZ_MIN=", sizeof(out));
+        str_cat(out, s_tz, sizeof(out));
+        str_cat(out, "\n", sizeof(out));
+    }
+    if (gps_ok) {
+        str_cat(out, "LAT=", sizeof(out)); str_cat(out, s_lat, sizeof(out)); str_cat(out, "\n", sizeof(out));
+        str_cat(out, "LON=", sizeof(out)); str_cat(out, s_lon, sizeof(out)); str_cat(out, "\n", sizeof(out));
+        if (s_alt[0]) { str_cat(out, "ALT=", sizeof(out)); str_cat(out, s_alt, sizeof(out)); str_cat(out, "\n", sizeof(out)); }
+        if (s_acc[0]) { str_cat(out, "ACC=", sizeof(out)); str_cat(out, s_acc, sizeof(out)); str_cat(out, "\n", sizeof(out)); }
+    }
+    if (out[0]) {
+        long fd = sc3(SYS_OPEN, (long)"/tmp/m11_phone_geo.txt.tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd >= 0) {
+            write_all((int)fd, out, (uint32_t)str_len(out));
+            sc1(SYS_CLOSE, fd);
+            sc2(SYS_RENAME, (long)"/tmp/m11_phone_geo.txt.tmp", (long)"/tmp/m11_phone_geo.txt");
+        }
+    }
+#else
+    if (ep >= 1704067200u) time_ok = 1;
+#endif
+
+    char resp[128];
+    resp[0] = 0;
+    str_cat(resp, "{\"ok\":true,\"time_synced\":", sizeof(resp));
+    str_cat(resp, time_ok ? "true" : "false", sizeof(resp));
+    str_cat(resp, ",\"gps_synced\":", sizeof(resp));
+    str_cat(resp, gps_ok ? "true" : "false", sizeof(resp));
+    str_cat(resp, "}", sizeof(resp));
+    fotos_send_hdr(cfd, "200 OK", "application/json; charset=utf-8", (uint32_t)str_len(resp), "Cache-Control: no-cache");
+    fotos_sock_send(cfd, resp, (uint32_t)str_len(resp));
+}
+
 static void fotos_handle_photos(int cfd, const char *qmark) {
-    char since_id[64], s_off[16], s_lim[16];
-    since_id[0] = 0; s_off[0] = 0; s_lim[0] = 0;
+    char since_id[64], since_film[64], s_off[16], s_lim[16], s_roll[16];
+    since_id[0] = since_film[0] = s_off[0] = s_lim[0] = s_roll[0] = 0;
     fotos_find_qparam(qmark, "since", since_id, sizeof(since_id));
+    fotos_find_qparam(qmark, "since_film", since_film, sizeof(since_film));
     int has_off = fotos_find_qparam(qmark, "offset", s_off, sizeof(s_off));
     int has_lim = fotos_find_qparam(qmark, "limit", s_lim, sizeof(s_lim));
+    int has_roll = fotos_find_qparam(qmark, "roll", s_roll, sizeof(s_roll));
     int offset = has_off ? fotos_parse_uint(s_off) : 0;
     int req_limit = has_lim ? fotos_parse_uint(s_lim) : 0;
+    int filter_roll = has_roll ? fotos_parse_uint(s_roll) : 0;
+    int is_inc = (since_id[0] != 0 || since_film[0] != 0);
 
     int rcnt = g_f_snap_rcnt;
     int cnt = g_f_snap_cnt;
     /* Re-scan DCIM fresh on offset==0, incremental since polls, or empty cache; reuse sorted snapshot for offset>0 */
-    if (offset == 0 || since_id[0] || cnt == 0) {
+    if (offset == 0 || is_inc || cnt == 0) {
         cnt = fotos_scan_all(&rcnt);
     }
     if (offset < 0) offset = 0;
     if (offset > cnt) offset = cnt;
 
     int eff_limit;
-    if (since_id[0]) {
+    if (is_inc) {
         eff_limit = (req_limit > 0 && req_limit <= 1000) ? req_limit : 500;
         offset = 0;
     } else if (req_limit > 0) {
@@ -1076,15 +1151,29 @@ static void fotos_handle_photos(int cfd, const char *qmark) {
     pb[0] = 0;
     jb_put(pb, &ppos, pcap, ",\"photos\":[");
     int emitted = 0;
-    int stopped_by_since = 0;
-    for (int i = offset; i < cnt && emitted < eff_limit && ppos < pcap - 1024; i++) {
+    int cam_done = (is_inc && !since_id[0]) ? 1 : 0;
+    int film_done = (is_inc && !since_film[0]) ? 1 : 0;
+    int scanned_to = offset;
+    for (int i = (filter_roll > 0 ? 0 : offset); i < cnt && emitted < eff_limit && ppos < pcap - 1024; i++) {
+        scanned_to = i + 1;
         FotosEntry *e = &g_f_items[i];
+        if (filter_roll > 0 && (int)e->roll != filter_roll) continue;
         const char *dir = g_f_dirs[e->dir_idx];
         char full_id[56];
         str_copy(full_id, dir, sizeof(full_id));
         str_cat(full_id, "/", sizeof(full_id));
         str_cat(full_id, e->name, sizeof(full_id));
-        if (since_id[0] && str_equal(full_id, since_id)) { stopped_by_since = 1; break; }
+        if (is_inc) {
+            int is_film = (e->roll > 0);
+            if (!is_film) {
+                if (cam_done) continue;
+                if (str_equal(full_id, since_id)) { cam_done = 1; continue; }
+            } else {
+                if (film_done) continue;
+                if (str_equal(full_id, since_film)) { film_done = 1; continue; }
+            }
+            if (cam_done && film_done) break;
+        }
 
         uint32_t fsz = fotos_cached_file_size(dir, e->name);
         const char *rfilm = "", *rdate = "", *rlens = "";
@@ -1115,7 +1204,7 @@ static void fotos_handle_photos(int cfd, const char *qmark) {
         jb_put(pb, &ppos, pcap, "}");
     }
     jb_put(pb, &ppos, pcap, "],\"rolls\":[");
-    if (offset == 0) {
+    if (offset == 0 && filter_roll == 0) {
         for (int k = 0; k < rcnt && ppos < pcap - 256; k++) {
             FotosRoll *r = &g_f_rolls[k];
             if (k > 0) jb_put(pb, &ppos, pcap, ",");
@@ -1130,8 +1219,8 @@ static void fotos_handle_photos(int cfd, const char *qmark) {
     }
     jb_put(pb, &ppos, pcap, "]}");
 
-    int next_off = offset + emitted;
-    int has_more = (!since_id[0] && !stopped_by_since && next_off < cnt) ? 1 : 0;
+    int next_off = (filter_roll > 0) ? emitted : scanned_to;
+    int has_more = (!is_inc && filter_roll == 0 && next_off < cnt) ? 1 : 0;
 
     char head[160];
     int hpos = 0;
@@ -1257,8 +1346,69 @@ static void fotos_handle_thumb(int cfd, const char *rel) {
             pos += 2 + seglen;
         }
     }
-    /* Fallback: stream full JPEG (e.g., compact developed M-Film prints) */
+    /* Fast RAM thumbnail cache for JPEGs lacking APP1 EXIF thumb (e.g. 2.7MB 100MFILM prints -> ~7KB!) */
     fotos_close_fd(fd);
+#ifndef HOST_PREVIEW
+    {
+        char cpath[112];
+        str_copy(cpath, "/tmp/m11_thmb/", sizeof(cpath));
+        int co = str_len(cpath);
+        for (int i = 0; rel[i] && co + 1 < (int)sizeof(cpath); i++) {
+            cpath[co++] = (rel[i] == '/') ? '_' : rel[i];
+        }
+        cpath[co] = 0;
+        int cfd_rd = fotos_open_ro(cpath);
+        if (cfd_rd < 0) {
+            /* Generate ~342x228 (~7KB) Q78 thumbnail once in /tmp RAM (zero SD writes!) */
+            int sfd = fotos_open_ro(fp);
+            if (sfd >= 0) {
+                uint32_t fsz = fotos_file_size(sfd);
+                if (fsz > 512u && fsz <= 12u * 1024u * 1024u) {
+                    long j_addr = sc6(SYS_MMAP2, 0, (long)fsz, 3, 0x22, -1, 0);
+                    const uint32_t RGB_CAP = 4u * 1024u * 1024u;
+                    long rgb_addr = sc6(SYS_MMAP2, 0, (long)RGB_CAP, 3, 0x22, -1, 0);
+                    if ((unsigned long)j_addr < (unsigned long)-4095L &&
+                        (unsigned long)rgb_addr < (unsigned long)-4095L) {
+                        uint8_t *jbuf = (uint8_t *)j_addr;
+                        uint8_t *rgb = (uint8_t *)rgb_addr;
+                        if (read_all(sfd, jbuf, fsz) == 0) {
+                            int dw = 0, dh = 0;
+                            if (jdec_decode_quarter(jbuf, fsz, rgb, (int)RGB_CAP, &dw, &dh) == 0 && dw > 0 && dh > 0) {
+                                while (dw > 420 && dh > 280) mfilm_downscale_half_rgb(rgb, &dw, &dh);
+                                sc2(SYS_MKDIR, (long)"/tmp/m11_thmb", 0755);
+                                char tpath[120];
+                                str_copy(tpath, cpath, sizeof(tpath));
+                                str_cat(tpath, ".tmp", sizeof(tpath));
+                                if (jenc_write_rgb_jpeg(tpath, rgb, dw, dh, 78) == 0) {
+                                    sc2(SYS_RENAME, (long)tpath, (long)cpath);
+                                }
+                            }
+                        }
+                    }
+                    if ((unsigned long)j_addr < (unsigned long)-4095L) sc2(SYS_MUNMAP, j_addr, (long)fsz);
+                    if ((unsigned long)rgb_addr < (unsigned long)-4095L) sc2(SYS_MUNMAP, rgb_addr, (long)RGB_CAP);
+                }
+                fotos_close_fd(sfd);
+            }
+            cfd_rd = fotos_open_ro(cpath);
+        }
+        if (cfd_rd >= 0) {
+            uint32_t csz = fotos_file_size(cfd_rd);
+            if (csz > 256u && csz <= sizeof(g_f_iobuf)) {
+                long rn = fotos_read_fd(cfd_rd, g_f_iobuf, csz);
+                fotos_close_fd(cfd_rd);
+                if (rn == (long)csz) {
+                    fotos_send_hdr(cfd, "200 OK", "image/jpeg", csz, "Cache-Control: public, max-age=86400");
+                    fotos_sock_send(cfd, g_f_iobuf, csz);
+                    return;
+                }
+            } else {
+                fotos_close_fd(cfd_rd);
+            }
+        }
+    }
+#endif
+    /* Final fallback: stream full JPEG */
     fotos_handle_file(cfd, rel, 0, 0);
 }
 
@@ -1647,6 +1797,8 @@ static void fotos_handle_client(int cfd, const char *peer_ip) {
         fotos_handle_looks_install(cfd, params);
     } else if (str_equal(uri, "/api/looks/delete")) {
         fotos_handle_looks_delete(cfd, params);
+    } else if (str_equal(uri, "/api/sync_geo")) {
+        fotos_handle_sync_geo(cfd, params);
     } else if (fotos_starts_with(uri, "/api/thumb/")) {
         fotos_handle_thumb(cfd, uri + 11);
     } else if (fotos_starts_with(uri, "/api/exif/")) {

@@ -11,6 +11,8 @@ struct PhotoDetailView: View {
     @State private var showInfoSheet: Bool = false
     @State private var editorLaunchMode: EditorMode? = nil
     @State private var zoomScale: CGFloat = 1.0
+    @State private var showShareOptions: Bool = false
+    @State private var shareFileURL: URL? = nil
 
     init(photos: [LocalPhoto], initialIndex: Int) {
         self.photos = photos
@@ -120,27 +122,11 @@ struct PhotoDetailView: View {
 
                 // Official Floating Obsidian Action Capsule (4_胶片条 / 5_照片信息)
                 LeicaFloatingActionCapsule(
-                    isFavorite: currentPhoto.isFavorite,
+                    isFavorite: sync.isFavorite(currentPhoto.id),
                     onEditLooks: { editorLaunchMode = .looks },
                     onEditAdjust: { editorLaunchMode = .adjust },
                     onToggleFavorite: { sync.toggleFavorite(currentPhoto.id) },
-                    onShare: {
-                        if sync.hasLocalFile(for: currentPhoto),
-                           let data = try? Data(contentsOf: sync.localFileURL(for: currentPhoto)) {
-                            sync.saveDataToApplePhotos(data)
-                            sync.showToast("已保存至系统相册")
-                        } else if let remoteURL = sync.client.fullFileURL(for: currentPhoto.id, download: false) {
-                            sync.showToast("正在从相机下载原图...")
-                            Task {
-                                if let (data, _) = try? await LeicaCameraClient.mediaSession.data(from: remoteURL) {
-                                    sync.saveDataToApplePhotos(data)
-                                    sync.showToast("已保存至系统相册")
-                                } else {
-                                    sync.showToast("下载失败，请检查相机 Wi-Fi")
-                                }
-                            }
-                        }
-                    },
+                    onShare: { showShareOptions = true },
                     onDelete: {
                         sync.deleteLocalPhoto(currentPhoto.id)
                         dismiss()
@@ -151,6 +137,23 @@ struct PhotoDetailView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .confirmationDialog("保存或分享照片", isPresented: $showShareOptions, titleVisibility: .visible) {
+            Button(sync.saveToLeicaAlbum ? "存入「Leica M11」相簿（自动写入时间与定位）" : "存入系统相册（自动写入时间与定位）") {
+                saveCurrentToApplePhotos()
+            }
+            Button("系统分享（微信 / AirDrop / Lightroom）") {
+                prepareNativeShareSheet()
+            }
+            Button("取消", role: .cancel) {}
+        }
+        .sheet(isPresented: Binding(
+            get: { shareFileURL != nil },
+            set: { if !$0 { shareFileURL = nil } }
+        )) {
+            if let url = shareFileURL {
+                NativeShareSheet(activityItems: [url])
+            }
+        }
         .sheet(isPresented: $showInfoSheet) {
             LeicaPhotoInfoSheet(
                 photo: currentPhoto,
@@ -170,6 +173,59 @@ struct PhotoDetailView: View {
                 .environmentObject(sync)
         }
     }
+
+    private func loadStampedJPEGData(for p: LocalPhoto) async -> Data? {
+        let raw: Data?
+        if sync.hasLocalFile(for: p) {
+            raw = try? Data(contentsOf: sync.localFileURL(for: p))
+        } else if let remoteURL = sync.client.fullFileURL(for: p.id, download: false) {
+            raw = (try? await LeicaCameraClient.mediaSession.data(from: remoteURL))?.0
+        } else {
+            raw = nil
+        }
+        guard let raw else { return nil }
+        return sync.stampMetadataOnImport(jpegData: raw, fallbackDate: Date(), fallbackLocation: sync.currentLocation).data
+    }
+
+    private func saveCurrentToApplePhotos() {
+        let p = currentPhoto
+        if !sync.hasLocalFile(for: p) {
+            sync.showToast("正在从相机加载原图...")
+        }
+        Task {
+            if let data = await loadStampedJPEGData(for: p) {
+                sync.saveDataToApplePhotos(data) { ok in
+                    sync.showToast(ok ? (sync.saveToLeicaAlbum ? "已存入「Leica M11」相簿" : "已保存至系统相册") : "保存失败，请检查相册权限")
+                }
+            } else {
+                sync.showToast("下载失败，请检查相机 Wi-Fi")
+            }
+        }
+    }
+
+    private func prepareNativeShareSheet() {
+        let p = currentPhoto
+        if !sync.hasLocalFile(for: p) {
+            sync.showToast("正在准备原图用于分享...")
+        }
+        Task {
+            guard let data = await loadStampedJPEGData(for: p) else {
+                sync.showToast("加载原图失败")
+                return
+            }
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(p.name)
+            try? data.write(to: tmp, options: .atomic)
+            self.shareFileURL = tmp
+        }
+    }
+}
+
+struct NativeShareSheet: UIViewControllerRepresentable {
+    let activityItems: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+    }
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
 private struct ZoomableLocalPhoto: View {
@@ -408,21 +464,23 @@ struct LeicaPhotoInfoSheet: View {
 
             // Bottom Floating Leica Action Capsule (exact 5_照片信息.jpg!)
             LeicaFloatingActionCapsule(
-                isFavorite: photo.isFavorite,
+                isFavorite: sync.isFavorite(photo.id),
                 onEditLooks: { onEditLooks?() },
                 onEditAdjust: { onEditAdjust?() },
                 onToggleFavorite: { sync.toggleFavorite(photo.id) },
                 onShare: {
                     if sync.hasLocalFile(for: photo),
                        let data = try? Data(contentsOf: sync.localFileURL(for: photo)) {
-                        sync.saveDataToApplePhotos(data)
-                        sync.showToast("已保存至系统相册")
+                        sync.saveDataToApplePhotos(data) { ok in
+                            sync.showToast(ok ? (sync.saveToLeicaAlbum ? "已存入「Leica M11」相簿" : "已保存至系统相册") : "保存失败")
+                        }
                     } else if let remoteURL = sync.client.fullFileURL(for: photo.id, download: false) {
                         sync.showToast("正在从相机下载原图...")
                         Task {
                             if let (data, _) = try? await LeicaCameraClient.mediaSession.data(from: remoteURL) {
-                                sync.saveDataToApplePhotos(data)
-                                sync.showToast("已保存至系统相册")
+                                sync.saveDataToApplePhotos(data) { ok in
+                                    sync.showToast(ok ? (sync.saveToLeicaAlbum ? "已存入「Leica M11」相簿" : "已保存至系统相册") : "保存失败")
+                                }
                             } else {
                                 sync.showToast("下载失败，请检查相机 Wi-Fi")
                             }
