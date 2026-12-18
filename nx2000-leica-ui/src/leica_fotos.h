@@ -407,7 +407,7 @@ static void fotos_save_stat_file(void) {
 }
 
 static void fotos_send_hdr(int cfd, const char *status, const char *ctype, uint32_t clen, const char *extra) {
-    char hdr[512], nb[16];
+    char hdr[640], nb[16];
     hdr[0] = 0;
     str_cat(hdr, "HTTP/1.1 ", sizeof(hdr));
     str_cat(hdr, status, sizeof(hdr));
@@ -416,6 +416,9 @@ static void fotos_send_hdr(int cfd, const char *status, const char *ctype, uint3
     str_cat(hdr, "\r\nContent-Length: ", sizeof(hdr));
     fotos_u32_str(clen, nb);
     str_cat(hdr, nb, sizeof(hdr));
+    str_cat(hdr, "\r\nAccess-Control-Allow-Origin: *"
+                 "\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS"
+                 "\r\nAccess-Control-Allow-Headers: Content-Type", sizeof(hdr));
     if (extra && extra[0]) {
         str_cat(hdr, "\r\n", sizeof(hdr));
         str_cat(hdr, extra, sizeof(hdr));
@@ -1371,6 +1374,10 @@ static void fotos_handle_client(int cfd, const char *peer_ip) {
     if (n <= 4) return;
     req[n] = 0;
 
+    if (fotos_starts_with(req, "OPTIONS ")) {
+        fotos_send_hdr(cfd, "204 No Content", "text/plain", 0, "Access-Control-Max-Age: 86400");
+        return;
+    }
     int is_get = fotos_starts_with(req, "GET ");
     int is_post = fotos_starts_with(req, "POST ");
     if (!is_get && !is_post) {

@@ -1,0 +1,1783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Leica FOTOS">
+<meta name="theme-color" content="#000000">
+<link id="ati" rel="apple-touch-icon" href="">
+<link id="fav" rel="icon" type="image/png" href="">
+<title>Leica FOTOS · LEICA M11</title>
+<style>
+:root{
+  --bg:#000000;
+  --sheet:#141416;
+  --card:#161618;
+  --btn:#222225;
+  --set-bg:#1c1c1e;
+  --set-row:#262628;
+  --set-bar:#18181a;
+  --red:#e30613;
+  --txt:#ffffff;
+  --muted:#8e8e93;
+  --dim:#6e6e74;
+  --line:rgba(255,255,255,0.14);
+  --stroke:rgba(255,255,255,0.22);
+  --safe-t:env(safe-area-inset-top,0px);
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;padding:0;width:100%;height:100%;background:#050506;color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input{font-family:inherit;color:inherit;outline:none}
+input{user-select:text;-webkit-user-select:text}
+
+#app{position:relative;width:100%;height:100dvh;max-width:430px;margin:0 auto;background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+@media(min-width:500px){
+  body{display:flex;align-items:center;justify-content:center;background:#08080a}
+  #app{height:min(860px,96dvh);border-radius:42px;border:1px solid rgba(255,255,255,0.12);box-shadow:0 32px 90px rgba(0,0,0,0.88)}
+}
+
+.screen{position:absolute;inset:0;background:var(--bg);display:none;flex-direction:column;overflow:hidden;z-index:1}
+.screen.active{display:flex}
+.screen.modal{z-index:20}
+.screen.overlay{z-index:30}
+.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.scroll::-webkit-scrollbar{display:none}
+
+/* Common Top Bar & Buttons (1_图库首页) */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:calc(var(--safe-t) + 12px) 18px 20px;flex-shrink:0}
+.sq-btn{width:44px;height:44px;border-radius:11px;border:1px solid var(--stroke);background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.sq-btn:active{background:rgba(255,255,255,0.08)}
+.leica-dot{width:44px;height:44px;border-radius:50%;display:block;object-fit:cover}
+.leica-dot-sm{width:38px;height:38px;border-radius:50%;display:block;object-fit:cover}
+
+/* Camera Carousel Card (1_图库首页) */
+.cam-strip{display:flex;gap:12px;overflow-x:auto;padding:0 16px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+.cam-strip::-webkit-scrollbar{display:none}
+.cam-card{flex:0 0 calc(100% - 22px);height:108px;border-radius:18px;background:var(--card);display:flex;align-items:center;padding:0 16px 0 14px;gap:14px;cursor:pointer;scroll-snap-align:start;border:none;text-align:left}
+.cam-card:active{background:#1d1d20}
+.cam-card-img{width:94px;height:auto;object-fit:contain;flex-shrink:0}
+.cam-meta{flex:1;min-width:0}
+.cam-name{font-size:16.5px;font-weight:600;letter-spacing:.4px;color:#fff;line-height:1.2}
+.cam-sub{font-size:13.5px;color:#7e7e84;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cam-right{display:flex;align-items:center;gap:12px;flex-shrink:0}
+
+.dots-ind{display:flex;justify-content:center;gap:6px;padding:14px 0 22px}
+.dots-ind span{width:11px;height:2.5px;border-radius:2px;background:rgba(255,255,255,0.24)}
+.dots-ind span.on{background:#fff}
+
+.gal-title{font-size:27px;font-weight:300;letter-spacing:-.2px;padding:0 16px 14px;margin:0;color:#fff}
+
+/* Edge-to-Edge 3-Col Square Grid */
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;width:100%}
+.tile{position:relative;aspect-ratio:1/1;background:#141416;overflow:hidden;cursor:pointer}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile .sel-ring{position:absolute;inset:0;border:2.5px solid var(--red);pointer-events:none;display:none}
+.tile.selected .sel-ring{display:block}
+.tile .sel-chk{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.85);background:rgba(0,0,0,0.45);display:none;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff}
+.selecting .tile .sel-chk{display:flex}
+.tile.selected .sel-chk{background:var(--red);border-color:var(--red)}
+.empty-box{padding:56px 24px;text-align:center;color:var(--muted);font-size:14px;line-height:1.6}
+
+/* Camera Transfer Sheet (3_传图) */
+.tx-bar{padding:calc(var(--safe-t) + 10px) 18px 14px;background:#000;flex-shrink:0;display:none}
+.tx-bar.show{display:block}
+.tx-row{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin-bottom:10px}
+.tx-row .tx-lbl{color:#e2e2e6}
+.tx-row button{background:none;border:none;font-size:14px;color:#fff;cursor:pointer;padding:0}
+.tx-track{height:2.5px;width:100%;background:rgba(255,255,255,0.14);overflow:hidden}
+.tx-fill{height:100%;background:var(--red);width:33%;transition:width .25s ease}
+
+.cam-sheet-wrap{flex:1;display:flex;flex-direction:column;padding:calc(var(--safe-t) + 6px) 6px 0;min-height:0}
+.tx-bar.show + .cam-sheet-wrap{padding-top:0}
+.cam-sheet{flex:1;background:var(--sheet);border-radius:18px 18px 0 0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column}
+.cam-sheet::-webkit-scrollbar{display:none}
+.sheet-hdr{position:relative;display:flex;align-items:center;justify-content:center;padding:18px 16px 0}
+.disc-btn{height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--stroke);background:transparent;display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500;letter-spacing:.8px;color:#fff;cursor:pointer}
+.disc-btn:active{background:rgba(255,255,255,0.08)}
+.sheet-close{position:absolute;right:16px;top:18px;width:40px;height:40px;border-radius:10px;border:1px solid var(--stroke);background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.hero-m11{width:190px;margin:20px auto 0;display:block;object-fit:contain}
+.hero-title{text-align:center;font-size:19px;font-weight:600;letter-spacing:.6px;margin-top:14px}
+.hero-bat{display:flex;align-items:center;justify-content:center;gap:7px;font-size:14px;color:var(--muted);margin-top:6px}
+.act3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:18px 16px}
+.act3 button{height:54px;border-radius:14px;background:var(--btn);border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
+.act3 button:active{background:#2d2d31}
+.act3 button.on{outline:1.5px solid #fff}
+.sel-bar{display:none;align-items:center;justify-content:space-between;padding:10px 16px;background:#1c1c1e;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13px}
+.sel-bar.show{display:flex}
+.sel-bar .red-act{background:var(--red);color:#fff;border:none;border-radius:8px;padding:7px 14px;font-size:12.5px;font-weight:600;cursor:pointer}
+.sel-bar .ghost-act{background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer}
+
+/* Photo Detail & Red-Dot Filmstrip (4_胶片条) */
+.det-top{display:flex;align-items:center;justify-content:space-between;padding:calc(var(--safe-t) + 10px) 16px 8px;flex-shrink:0}
+.circ-btn{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,0.10);border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#fff}
+.det-name{text-align:center}
+.det-name .fn{font-size:13.5px;font-weight:500}
+.det-name .dt{font-size:10.5px;color:#7e7e84;margin-top:2px}
+.det-stage{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;touch-action:pan-y}
+.det-stage img{max-width:100%;max-height:100%;object-fit:contain;transition:transform .18s ease}
+.filmstrip{display:flex;gap:6px;overflow-x:auto;padding:8px 18px 12px;flex-shrink:0;-webkit-overflow-scrolling:touch}
+.filmstrip::-webkit-scrollbar{display:none}
+.fs-item{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;background:none;border:none;padding:0}
+.fs-item img{width:48px;height:48px;object-fit:cover;border-radius:3px;opacity:.6;display:block}
+.fs-item.on img{opacity:1}
+.fs-dot{width:5px;height:5px;border-radius:50%;background:transparent}
+.fs-item.on .fs-dot{background:var(--red)}
+
+/* Floating Obsidian Action Capsule (4_胶片条 / 5_照片信息) */
+.capsule-wrap{padding:0 18px calc(var(--safe-b) + 16px);flex-shrink:0}
+.capsule{height:52px;border-radius:26px;background:rgba(12,12,14,0.95);border:1px solid rgba(255,255,255,0.24);display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.cap-edit{display:flex;align-items:center;gap:10px;background:none;border:none;font-size:16px;color:#fff;cursor:pointer;padding:4px 0}
+.cap-icons{display:flex;align-items:center;gap:22px}
+.cap-icons button{background:none;border:none;color:rgba(255,255,255,0.92);cursor:pointer;padding:4px;display:flex;align-items:center;justify-content:center}
+.lr-box{width:21px;height:21px;border-radius:4px;border:1.3px solid rgba(255,255,255,0.9);display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600}
+
+/* EXIF & Dark Map Sheet (5_照片信息) */
+.info-peek{position:relative;height:112px;width:100%;overflow:hidden;flex-shrink:0;cursor:pointer}
+.info-peek img{width:100%;height:100%;object-fit:cover;display:block}
+.info-peek::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgba(0,0,0,0.05),rgba(0,0,0,0.4) 65%,#000 100%)}
+.info-brand{display:flex;flex-direction:column;align-items:center;padding-top:12px}
+.info-body{font-size:17.5px;font-weight:600;letter-spacing:.6px;margin-top:10px}
+.info-lens{font-size:14px;color:var(--muted);margin-top:4px}
+.ex-grid{display:grid;grid-template-columns:repeat(4,1fr);padding:24px 18px 20px;text-align:center}
+.ex-val{font-size:17.5px;font-weight:400;font-variant-numeric:tabular-nums}
+.ex-lbl{font-size:10.5px;color:#7e7e84;letter-spacing:.8px;margin-top:6px}
+.hair{height:1px;background:rgba(255,255,255,0.11);margin:0 18px}
+.meta-rows{padding:16px 18px 18px;display:flex;flex-direction:column;gap:16px}
+.meta-r{display:flex;align-items:center;justify-content:space-between}
+.meta-k{font-size:12.5px;color:var(--muted);letter-spacing:.7px}
+.stack-code{display:inline-flex;flex-direction:column;align-items:center;line-height:1.05;color:#fff}
+.stack-code .l1{font-size:9px;font-weight:500;letter-spacing:.5px}
+.stack-code .l2{font-size:10px;font-weight:600;letter-spacing:.8px}
+.cr-badge{display:inline-flex;align-items:center;gap:5px;padding:3.5px 8px;border-radius:5px;border:1px solid rgba(255,255,255,0.32);font-size:11px;font-weight:600;letter-spacing:.8px}
+.cr-c{width:14px;height:14px;border-radius:50%;border:1.1px solid #fff;display:inline-flex;align-items:center;justify-content:center;font-size:7.5px;font-weight:700;letter-spacing:0}
+.map-box{margin:0 18px;height:114px;border-radius:10px;overflow:hidden;position:relative;background:#223142}
+.map-box svg{width:100%;height:100%;display:block}
+.map-pin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;pointer-events:none}
+.map-dot{width:11px;height:11px;border-radius:50%;background:var(--red);box-shadow:0 1px 4px rgba(0,0,0,0.7)}
+.map-txt{font-size:12.5px;font-weight:500;letter-spacing:.8px;text-shadow:0 1px 4px rgba(0,0,0,0.9)}
+.file-spec{display:flex;justify-content:space-between;align-items:center;padding:14px 18px 18px;font-size:12px;color:var(--muted);letter-spacing:.4px}
+.raw-link{background:none;border:none;color:#fff;font-size:12px;font-weight:500;cursor:pointer;padding:0;text-decoration:underline}
+
+/* Leica Looks Studio & Simple Color Grading (6_风格编辑) */
+.ed-stage{position:relative;flex:1;width:100%;background:#000;overflow:hidden;min-height:0}
+#edCanvas{width:100%;height:100%;object-fit:cover;display:block}
+.ed-float-top{position:absolute;top:calc(var(--safe-t) + 10px);left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;z-index:3}
+.ed-done{height:32px;padding:0 14px;border-radius:16px;background:rgba(0,0,0,0.58);border:1px solid rgba(255,255,255,0.24);color:#fff;font-size:13.5px;font-weight:600;cursor:pointer}
+.ed-hud{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:rgba(22,22,24,0.88);border-radius:11px;padding:10px 15px;display:flex;align-items:center;gap:14px;z-index:3;cursor:pointer;white-space:nowrap}
+.ed-hud-t{font-size:13.5px;letter-spacing:.8px}
+.ed-hud-t .w{font-weight:300;color:#b8b8be}
+.ed-hud-t .b{font-weight:600;color:#fff;margin-left:5px}
+.ed-hud-m{font-size:9.5px;letter-spacing:.6px;color:#9a9aa0;margin-top:3px}
+.ed-hud-m b{color:#fff;font-weight:600;margin:0 6px 0 3px}
+.ed-hud-i{width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,0.14);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;font-family:Georgia,serif}
+
+.ed-dock{background:#000;padding:0 0 calc(var(--safe-b) + 16px);flex-shrink:0}
+.ed-micro{display:none;padding:10px 18px 2px;flex-direction:column;gap:8px}
+.ed-micro.show{display:flex}
+.s-row{display:flex;align-items:center;gap:10px}
+.s-row .sl{width:64px;font-size:10px;letter-spacing:.8px;color:var(--muted)}
+.s-row input[type=range]{flex:1;accent-color:#fff;height:3px}
+.s-row .sv{width:38px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
+
+.ed-cats{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 14px}
+.ed-cats .star-f{background:none;border:none;color:#c8c8ce;font-size:15px;cursor:pointer;padding:4px 6px}
+.ed-cats .star-f.on{color:var(--red)}
+.ed-tabs{display:flex;gap:15px}
+.ed-tabs button{background:none;border:none;font-size:12px;letter-spacing:.8px;color:#6e6e74;cursor:pointer;padding:2px 0}
+.ed-tabs button.on{color:#fff;font-weight:500}
+
+.look-strip{display:flex;gap:8px;overflow-x:auto;padding:0 14px;-webkit-overflow-scrolling:touch}
+.look-strip::-webkit-scrollbar{display:none}
+.lk-card{flex:0 0 68px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer}
+.lk-thumb{position:relative;width:68px;height:88px;border-radius:8px;overflow:hidden;background:#18181a;border:1.6px solid transparent}
+.lk-card.on .lk-thumb{border-color:#fff}
+.lk-thumb canvas{width:100%;height:100%;display:block;object-fit:cover}
+.lk-ov{position:absolute;top:5px;left:5px;right:5px;display:none;justify-content:space-between;color:#fff;font-size:11px;text-shadow:0 1px 3px rgba(0,0,0,0.9)}
+.lk-card.on .lk-ov{display:flex}
+.lk-lbl{text-align:center;line-height:1.15;color:var(--muted)}
+.lk-card.on .lk-lbl{color:#fff}
+.lk-lbl .a{font-size:10.5px;letter-spacing:.6px}
+.lk-lbl .b{font-size:11px;font-weight:600;letter-spacing:.8px}
+
+/* Simple Color Grading Panel */
+.adj-wrap{display:none;padding:0 16px}
+.adj-wrap.show{display:block}
+.adj-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.adj-head .at{font-size:11px;font-weight:500;letter-spacing:1px}
+.adj-head .ar{display:flex;align-items:center;gap:12px;font-size:12px;font-variant-numeric:tabular-nums}
+.adj-head button{background:none;border:none;color:var(--muted);font-size:10.5px;letter-spacing:.8px;cursor:pointer}
+.adj-slider{width:100%;accent-color:#fff;margin-bottom:12px}
+.adj-tools{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.adj-tools::-webkit-scrollbar{display:none}
+.adj-t{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:none;cursor:pointer;padding:0}
+.adj-t .ic{width:42px;height:42px;border-radius:50%;background:#161618;border:1px solid rgba(255,255,255,0.14);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.adj-t.mod .ic{color:var(--red)}
+.adj-t.on .ic{border-color:#fff;color:#fff}
+.adj-t .nm{font-size:8.5px;letter-spacing:.5px;color:#7e7e84}
+.adj-t.on .nm{color:#fff;font-weight:600}
+
+/* Looks Library & Split-Screen Transfer (7_风格传输 / 24_Selenium) */
+.nav-hdr{position:relative;height:52px;display:flex;align-items:center;justify-content:center;padding:0 16px;margin-top:var(--safe-t);flex-shrink:0}
+.nav-hdr .back{position:absolute;left:12px;width:40px;height:40px;background:none;border:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.nav-hdr .rbtn{position:absolute;right:12px;width:40px;height:40px;background:none;border:none;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.nav-hdr .title{font-size:17px;font-weight:600;display:flex;align-items:center;gap:9px}
+
+.slots-strip{display:flex;gap:8px;overflow-x:auto;padding:0 16px}
+.slots-strip::-webkit-scrollbar{display:none}
+.slot-chip{flex:0 0 68px;height:60px;border-radius:10px;background:var(--card);border:1px solid rgba(255,255,255,0.10);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.slot-chip.used{border-color:rgba(255,255,255,0.26)}
+.slot-chip .sn{font-size:9px;letter-spacing:.6px;color:var(--dim)}
+
+.lk-list-sec{font-size:11.5px;color:var(--muted);letter-spacing:.8px;padding:20px 16px 10px}
+.lk-row{display:flex;align-items:center;gap:14px;padding:12px 16px;background:#121214;border-bottom:1px solid #000;cursor:pointer;width:100%;border-left:none;border-right:none;border-top:none;text-align:left}
+.lk-row:active{background:#1a1a1d}
+.lk-badge-sq{width:48px;height:48px;border-radius:8px;background:#1c1c1e;border:1px solid rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.lk-row-info{flex:1;min-width:0}
+.lk-row-name{font-size:16px;color:#fff;display:flex;align-items:center;gap:8px}
+.lk-slot-tag{font-size:9.5px;letter-spacing:.6px;padding:2px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.32)}
+.lk-row-desc{font-size:12.5px;color:var(--muted);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* Edge-to-Edge Split View (7_风格传输) */
+.split-wrap{position:relative;width:100%;height:316px;background:#141416;overflow:hidden;touch-action:none;cursor:ew-resize;flex-shrink:0}
+.split-wrap canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.split-lbls{position:absolute;top:16px;left:0;right:0;display:grid;grid-template-columns:1fr 1fr;text-align:center;font-size:13.5px;font-weight:500;letter-spacing:.6px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,0.7);pointer-events:none;z-index:3}
+.split-line{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,0.78);pointer-events:none;z-index:4}
+.split-arrows{position:absolute;top:50%;transform:translate(-50%,-50%);display:flex;gap:16px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,0.9);pointer-events:none;z-index:5}
+
+.sample-strip{display:flex;justify-content:flex-end;gap:14px;padding:20px 18px}
+.sample-btn{width:64px;height:64px;border-radius:10px;overflow:hidden;border:2px solid transparent;padding:0;background:#161618;cursor:pointer;flex-shrink:0}
+.sample-btn.on{border-color:var(--red)}
+.sample-btn img{width:100%;height:100%;object-fit:cover;display:block}
+
+.split-desc{font-size:15px;line-height:1.5;color:var(--muted);text-align:center;padding:26px 26px}
+.tx-dock{margin-top:auto;padding:14px 18px calc(var(--safe-b) + 22px);display:flex;flex-direction:column;gap:14px}
+.slot-pick-row{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--dim)}
+.slot-pills{display:flex;gap:6px}
+.slot-pills button{width:26px;height:24px;border-radius:5px;border:1px solid rgba(255,255,255,0.14);background:transparent;color:var(--dim);font-size:11px;cursor:pointer}
+.slot-pills button.on{border-color:rgba(255,255,255,0.5);background:#242426;color:#fff;font-weight:600}
+.leica-outline-btn{width:100%;height:52px;border-radius:10px;border:1px solid rgba(255,255,255,0.34);background:#000;color:#fff;font-size:16px;cursor:pointer}
+.leica-outline-btn:active{background:#18181a}
+.leica-sub-btn{width:100%;height:40px;border-radius:8px;border:none;background:transparent;color:var(--muted);font-size:13px;cursor:pointer}
+
+/* Flat Matte Graphite Camera Settings (19_M11-P) */
+#scr-settings{background:var(--set-bg)}
+#scr-settings .nav-hdr{background:var(--set-bar);margin-top:0;padding-top:var(--safe-t);height:calc(54px + var(--safe-t))}
+.set-sec{font-size:12px;color:var(--muted);letter-spacing:.6px;padding:24px 16px 10px}
+.set-row{width:100%;min-height:54px;background:var(--set-row);border-bottom:1px solid var(--set-bg);display:flex;align-items:center;justify-content:space-between;padding:0 16px;gap:12px}
+.set-row.click{cursor:pointer}
+.set-row.click:active{background:#2f2f32}
+.set-k{font-size:16px;color:#fff;flex-shrink:0}
+.set-v{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--muted);min-width:0}
+.set-v input{background:transparent;border:none;text-align:right;font-size:13.5px;color:#fff;width:205px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.fmt-badge{display:inline-flex;flex-direction:column;align-items:center;padding:2px 5px;border-radius:3.5px;border:1px solid #7e7e84;font-size:8.5px;font-weight:600;line-height:1.1;color:#a8a8ae}
+.set-foot{font-size:12px;line-height:1.5;color:#7e7e84;padding:16px}
+
+/* iOS Toggle Switch */
+.sw{position:relative;width:48px;height:28px;flex-shrink:0}
+.sw input{opacity:0;width:0;height:0}
+.sw i{position:absolute;inset:0;border-radius:14px;background:#3a3a3c;transition:.2s;cursor:pointer}
+.sw i::after{content:"";position:absolute;left:2px;top:2px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.2s}
+.sw input:checked + i{background:var(--red)}
+.sw input:checked + i::after{transform:translateX(20px)}
+
+/* Toast */
+#toast{position:absolute;left:50%;bottom:calc(var(--safe-b) + 84px);transform:translateX(-50%) translateY(20px);background:rgba(28,28,30,0.95);border:1px solid rgba(255,255,255,0.18);border-radius:20px;padding:10px 18px;font-size:13px;color:#fff;opacity:0;pointer-events:none;transition:.22s;z-index:99;white-space:nowrap}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- 1. GALLERY HOME (1_图库首页.jpg) -->
+<section id="scr-home" class="screen active">
+  <div class="topbar">
+    <button class="sq-btn" onclick="openLooksLibrary()" aria-label="Leica Looks">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+        <circle cx="9.2" cy="9.5" r="6" stroke="#fff" stroke-width="1.6"/>
+        <circle cx="14.8" cy="14.5" r="6" fill="#fff"/>
+      </svg>
+    </button>
+    <img class="leica-dot js-dot" alt="Leica">
+    <button class="sq-btn" onclick="openSettings()" aria-label="Settings">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round">
+        <circle cx="12" cy="8" r="4"/>
+        <path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="scroll">
+    <div class="cam-strip">
+      <button class="cam-card" onclick="openTransferSheet()">
+        <img class="cam-card-img js-m11" alt="LEICA M11">
+        <div class="cam-meta">
+          <div class="cam-name" id="homeCamName">LEICA M11</div>
+          <div class="cam-sub" id="homeCamSub">Connecting...</div>
+        </div>
+        <div class="cam-right">
+          <span id="homeBatSvg"></span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff">
+            <circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>
+          </svg>
+        </div>
+      </button>
+
+      <button class="cam-card" onclick="openSettings()">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.3" style="flex-shrink:0;margin:0 8px">
+          <circle cx="12" cy="12" r="9"/><path d="M12 8v8m-3.5-3.5L12 16l3.5-3.5"/>
+        </svg>
+        <div class="cam-meta">
+          <div class="cam-name">AUTO-SYNC</div>
+          <div class="cam-sub" id="homeSsidSub">NX2000-ESP32 · 192.168.0.1</div>
+        </div>
+      </button>
+    </div>
+
+    <div class="dots-ind"><span class="on"></span><span></span></div>
+
+    <h1 class="gal-title">Your Gallery</h1>
+    <div id="homeGrid" class="grid3"></div>
+    <div id="homeEmpty" class="empty-box" style="display:none">
+      No photos yet.<br>Connect Wi-Fi <b>NX2000-ESP32</b> and open <b>http://192.168.0.1</b> to sync from your camera.
+    </div>
+  </div>
+</section>
+
+<!-- 2. CAMERA TRANSFER SHEET (3_传图.jpg) -->
+<section id="scr-transfer" class="screen modal">
+  <div id="txBar" class="tx-bar">
+    <div class="tx-row">
+      <span class="tx-lbl" id="txLabel">Downloading 1 of 1</span>
+      <button onclick="cancelSyncQueue()">Cancel</button>
+    </div>
+    <div class="tx-track"><div class="tx-fill" id="txFill"></div></div>
+  </div>
+
+  <div class="cam-sheet-wrap">
+    <div class="cam-sheet">
+      <div class="sheet-hdr">
+        <button class="disc-btn" onclick="toggleConnectAction()">
+          <span id="discLbl">DISCONNECT</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round">
+            <rect x="3" y="6" width="18" height="13" rx="2.5"/>
+            <circle cx="12" cy="12.5" r="3"/>
+            <line x1="4" y1="20" x2="20" y2="4"/>
+          </svg>
+        </button>
+        <button class="sheet-close" onclick="closeTransferSheet()" aria-label="Collapse">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+      </div>
+
+      <img class="hero-m11 js-m11" alt="LEICA M11">
+      <div class="hero-title" id="txCamName">LEICA M11</div>
+      <div class="hero-bat"><span id="txBatPct">92%</span><span id="txBatSvg"></span></div>
+
+      <div class="act3">
+        <button onclick="openSettings()" aria-label="Camera Settings">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round">
+            <path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h2l1.3-2h6.4l1.3 2h2A2.5 2.5 0 0 1 21 8.5V12"/>
+            <path d="M3 8.5V17a2.5 2.5 0 0 0 2.5 2.5H12"/>
+            <circle cx="17.5" cy="17.5" r="2.5"/>
+            <path d="M17.5 13.8v1.1m0 5.2v1.1m3.7-3.7h-1.1m-5.2 0h-1.1"/>
+          </svg>
+        </button>
+        <button onclick="openLooksLibrary()" aria-label="Leica Looks">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="#fff" stroke-width="1.5"/>
+            <circle cx="12" cy="12" r="5.8" fill="#fff"/>
+          </svg>
+        </button>
+        <button id="btnBatchSel" onclick="toggleSelectMode()" aria-label="Batch Download">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="7" y="3.5" width="13.5" height="13.5" rx="2.5" stroke-opacity="0.65"/>
+            <rect x="3.5" y="7" width="13.5" height="13.5" rx="2.5" fill="#222225"/>
+            <path d="M10.25 10.5v6m-2.5-2.5l2.5 2.5 2.5-2.5"/>
+          </svg>
+        </button>
+      </div>
+
+      <div id="selBar" class="sel-bar">
+        <span id="selCnt">0 selected</span>
+        <div style="display:flex;gap:10px;align-items:center">
+          <button class="ghost-act" onclick="syncAllMissing()">Sync All</button>
+          <button class="red-act" onclick="downloadSelectedZip()">Download ZIP</button>
+        </div>
+      </div>
+
+      <div id="sdGrid" class="grid3"></div>
+      <div id="sdEmpty" class="empty-box" style="display:none">
+        Camera offline or SD card empty.<br>Join Wi-Fi <b>NX2000-ESP32</b> (password <b>NxEsp32-783264</b>).
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. FULL-SCREEN FILMSTRIP VIEWER (4_胶片条.jpg) -->
+<section id="scr-detail" class="screen modal">
+  <div class="det-top">
+    <button class="circ-btn" onclick="closeDetail()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <div class="det-name">
+      <div class="fn" id="detName">L1000801.JPG</div>
+      <div class="dt" id="detDate"></div>
+    </div>
+    <button class="circ-btn" onclick="openInfoSheet()">
+      <span style="font-family:Georgia,serif;font-size:14px;font-weight:600">i</span>
+    </button>
+  </div>
+
+  <div class="det-stage" id="detStage">
+    <img id="detImg" alt="Photo">
+  </div>
+
+  <div class="filmstrip" id="filmstrip"></div>
+
+  <div class="capsule-wrap">
+    <div class="capsule">
+      <button class="cap-edit" onclick="openEditor('looks')">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><circle cx="9.2" cy="9.5" r="6" stroke="#fff" stroke-width="1.6"/><circle cx="14.8" cy="14.5" r="6" fill="#fff"/></svg>
+        <span>Edit</span>
+      </button>
+      <div class="cap-icons">
+        <button onclick="openEditor('adjust')" aria-label="Adjust"><span class="lr-box">Lr</span></button>
+        <button id="detFavBtn" onclick="toggleCurrentFav()" aria-label="Favorite"></button>
+        <button onclick="shareCurrentPhoto()" aria-label="Save">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0L8 8m4-4l4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+        </button>
+        <button onclick="deleteCurrentLocal()" aria-label="Delete">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16m-10 4v6m4-6v6M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M9 7V4h6v3"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. EXIF & DARK MAP SHEET (5_照片信息.jpg) -->
+<section id="scr-info" class="screen overlay">
+  <div class="info-peek" onclick="closeInfoSheet()">
+    <img id="infoPeekImg" alt="">
+  </div>
+  <div class="scroll" style="display:flex;flex-direction:column">
+    <div class="info-brand">
+      <img class="leica-dot-sm js-dot" alt="Leica">
+      <div class="info-body">LEICA M11</div>
+      <div class="info-lens" id="infoLens">Summilux-M 1:1.4/28 ASPH.</div>
+    </div>
+
+    <div class="ex-grid">
+      <div><div class="ex-val" id="exF">1.4</div><div class="ex-lbl">F</div></div>
+      <div><div class="ex-val" id="exS">1/250</div><div class="ex-lbl">S</div></div>
+      <div><div class="ex-val" id="exISO">200</div><div class="ex-lbl">ISO</div></div>
+      <div><div class="ex-val" id="exEV">0</div><div class="ex-lbl">EV</div></div>
+    </div>
+
+    <div class="hair"></div>
+
+    <div class="meta-rows">
+      <div class="meta-r">
+        <span class="meta-k">LEICA LOOK</span>
+        <span class="stack-code"><span class="l1">LEICA</span><span class="l2" id="infoLookCode">STD</span></span>
+      </div>
+      <div class="meta-r">
+        <span class="meta-k">CONTENT CREDENTIALS</span>
+        <span class="cr-badge"><span class="cr-c">cr</span><span>SIGNED</span></span>
+      </div>
+    </div>
+
+    <div class="map-box">
+      <svg viewBox="0 0 360 114" preserveAspectRatio="none">
+        <rect width="360" height="114" fill="#223142"/>
+        <polygon points="130,6 224,70 158,110 86,52" fill="#1c4940" opacity="0.78"/>
+        <g stroke="#3b5066" stroke-width="3" opacity="0.65">
+          <line x1="-20" y1="0" x2="62" y2="114"/><line x1="12" y1="0" x2="94" y2="114"/>
+          <line x1="44" y1="0" x2="126" y2="114"/><line x1="76" y1="0" x2="158" y2="114"/>
+          <line x1="108" y1="0" x2="190" y2="114"/><line x1="140" y1="0" x2="222" y2="114"/>
+          <line x1="172" y1="0" x2="254" y2="114"/><line x1="204" y1="0" x2="286" y2="114"/>
+          <line x1="236" y1="0" x2="318" y2="114"/><line x1="268" y1="0" x2="350" y2="114"/>
+          <line x1="300" y1="0" x2="382" y2="114"/>
+          <line x1="-20" y1="114" x2="62" y2="0"/><line x1="22" y1="114" x2="104" y2="0"/>
+          <line x1="64" y1="114" x2="146" y2="0"/><line x1="106" y1="114" x2="188" y2="0"/>
+          <line x1="148" y1="114" x2="230" y2="0"/><line x1="190" y1="114" x2="272" y2="0"/>
+          <line x1="232" y1="114" x2="314" y2="0"/><line x1="274" y1="114" x2="356" y2="0"/>
+          <line x1="316" y1="114" x2="398" y2="0"/>
+        </g>
+        <g stroke="#56718d" stroke-width="5.5" opacity="0.72">
+          <line x1="72" y1="0" x2="94" y2="114"/>
+          <line x1="0" y1="38" x2="360" y2="90"/>
+          <line x1="244" y1="0" x2="342" y2="74"/>
+        </g>
+      </svg>
+      <div class="map-pin">
+        <span class="map-dot"></span>
+        <span class="map-txt" id="infoGpsTxt">GPS READY</span>
+      </div>
+    </div>
+
+    <div class="file-spec">
+      <span id="infoFileSpec">20 MP • 5472 X 3648 • 4.2 MB</span>
+      <span id="infoFmtWrap">JPG</span>
+    </div>
+
+    <div style="flex:1"></div>
+
+    <div class="capsule-wrap">
+      <div class="capsule">
+        <button class="cap-edit" onclick="closeInfoSheet();openEditor('looks')">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><circle cx="9.2" cy="9.5" r="6" stroke="#fff" stroke-width="1.6"/><circle cx="14.8" cy="14.5" r="6" fill="#fff"/></svg>
+          <span>Edit</span>
+        </button>
+        <div class="cap-icons">
+          <button onclick="closeInfoSheet();openEditor('adjust')"><span class="lr-box">Lr</span></button>
+          <button id="infoFavBtn" onclick="toggleCurrentFav()"></button>
+          <button onclick="shareCurrentPhoto()">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0L8 8m4-4l4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+          </button>
+          <button onclick="deleteCurrentLocal();closeInfoSheet()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16m-10 4v6m4-6v6M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M9 7V4h6v3"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 & 6. LEICA LOOKS STUDIO & SIMPLE COLOR GRADING (6_风格编辑.jpg) -->
+<section id="scr-editor" class="screen overlay">
+  <div class="ed-stage" id="edStage">
+    <canvas id="edCanvas"></canvas>
+    <div class="ed-float-top">
+      <button class="circ-btn" style="background:rgba(0,0,0,0.48)" onclick="closeEditor()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <button class="ed-done" id="edDoneBtn" onclick="saveEditedPhoto()">Done</button>
+    </div>
+    <div class="ed-hud" id="edHud" onclick="toggleLookSliders()">
+      <div>
+        <div class="ed-hud-t"><span class="w" id="hudPrefix">LEICA</span><span class="b" id="hudName">CLASSIC</span></div>
+        <div class="ed-hud-m">INTENSITY<b id="hudInt">100</b>GRAIN<b id="hudGrn">0</b></div>
+      </div>
+      <span class="ed-hud-i">i</span>
+    </div>
+  </div>
+
+  <div class="ed-dock">
+    <div class="ed-micro" id="edMicro">
+      <div class="s-row"><span class="sl">INTENSITY</span><input id="slInt" type="range" min="0" max="100" value="100" oninput="onLookSlider()"><span class="sv" id="svInt">100</span></div>
+      <div class="s-row"><span class="sl">GRAIN</span><input id="slGrn" type="range" min="0" max="100" value="0" oninput="onLookSlider()"><span class="sv" id="svGrn">0</span></div>
+    </div>
+
+    <div class="ed-cats">
+      <button class="star-f" id="btnFavLook" onclick="toggleFavLookFilter()">★</button>
+      <div class="ed-tabs">
+        <button id="tab-color" class="on" onclick="setEditorTab('color')">COLOR</button>
+        <button id="tab-monochrome" onclick="setEditorTab('monochrome')">MONOCHROME</button>
+        <button id="tab-film" onclick="setEditorTab('film')">FILM</button>
+        <button id="tab-adjust" onclick="setEditorTab('adjust')">ADJUST</button>
+      </div>
+    </div>
+
+    <div class="look-strip" id="lookStrip"></div>
+
+    <div class="adj-wrap" id="adjWrap">
+      <div class="adj-head">
+        <span class="at" id="adjTitle">EXPOSURE</span>
+        <div class="ar">
+          <span id="adjVal">+0.0 EV</span>
+          <button onclick="resetAdjustments()">RESET</button>
+        </div>
+      </div>
+      <input id="adjSlider" class="adj-slider" type="range" min="-200" max="200" value="0" oninput="onAdjSlide()">
+      <div class="adj-tools" id="adjTools"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7A. LEICA LOOKS LIBRARY -->
+<section id="scr-looks" class="screen modal">
+  <div class="nav-hdr">
+    <button class="back" onclick="closeLooksLibrary()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="title">Leica Looks</div>
+  </div>
+  <div class="scroll">
+    <div style="display:flex;justify-content:space-between;padding:8px 16px 10px;font-size:11.5px;letter-spacing:.8px;color:var(--muted)">
+      <span>CAMERA SLOTS · LEICA M11</span>
+      <span id="looksOnlineTxt" style="color:#fff">Connected</span>
+    </div>
+    <div class="slots-strip" id="looksSlots"></div>
+    <div id="looksList"></div>
+  </div>
+</section>
+
+<!-- 7B. LOOK SPLIT-SCREEN INSTALLER (7_风格传输.jpg & 24_Selenium.jpg) -->
+<section id="scr-split" class="screen overlay">
+  <div class="nav-hdr">
+    <button class="back" onclick="closeSplitView()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
+    </button>
+    <div class="title">
+      <span id="spName">Brass</span>
+      <span class="stack-code"><span class="l1">LEICA</span><span class="l2" id="spCode">BRS</span></span>
+    </div>
+  </div>
+
+  <div class="split-wrap" id="splitWrap">
+    <canvas id="spStyled"></canvas>
+    <canvas id="spOrig"></canvas>
+    <div class="split-lbls"><span>ORIGINAL</span><span>LOOK APPLIED</span></div>
+    <div class="split-line" id="spLine" style="left:50%"></div>
+    <div class="split-arrows" id="spArrows" style="left:50%">
+      <svg width="11" height="16" viewBox="0 0 11 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M8 2L2 8l6 6"/></svg>
+      <svg width="11" height="16" viewBox="0 0 11 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3 2l6 6-6 6"/></svg>
+    </div>
+  </div>
+
+  <div class="sample-strip" id="spSamples"></div>
+  <div class="hair"></div>
+  <div class="split-desc" id="spDesc"></div>
+  <div class="hair"></div>
+
+  <div class="tx-dock">
+    <div class="slot-pick-row">
+      <span>Transferred to</span>
+      <div class="slot-pills" id="spSlotPills"></div>
+    </div>
+    <button class="leica-outline-btn" id="spInstallBtn" onclick="installLookToCamera()">Transfer to Leica M11</button>
+    <button class="leica-sub-btn" id="spRemoveBtn" style="display:none" onclick="removeLookFromCamera()">Remove from Camera Slot</button>
+  </div>
+</section>
+
+<!-- 8. CAMERA SETTINGS (19_M11-P_相机详细设置.jpg) -->
+<section id="scr-settings" class="screen modal">
+  <div class="nav-hdr">
+    <button class="back" onclick="closeSettings()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
+    </button>
+    <div class="title">Camera Settings</div>
+    <button class="rbtn" onclick="closeSettings()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="scroll">
+    <div class="set-row" style="margin-top:1px">
+      <span class="set-k">Leica Content Credentials</span>
+      <span class="set-v"><span>Signed</span><span>›</span></span>
+    </div>
+
+    <div class="set-sec">BACKGROUND AUTO-SYNC</div>
+    <div class="set-row">
+      <span class="set-k">Silent Auto-Download</span>
+      <label class="sw"><input type="checkbox" id="swAutoSync" onchange="savePrefs()"><i></i></label>
+    </div>
+    <div class="set-row">
+      <span class="set-k">Auto-Save on Shoot</span>
+      <label class="sw"><input type="checkbox" id="swAutoSave" onchange="savePrefs()"><i></i></label>
+    </div>
+    <div class="set-row click" onclick="cycleScope()">
+      <span class="set-k">Download Scope</span>
+      <span class="set-v"><span id="setScope">All New</span><span>›</span></span>
+    </div>
+    <div class="set-row">
+      <span class="set-k">File Format</span>
+      <span class="set-v"><span class="fmt-badge"><span>SRW</span><span>JPG</span></span><span>›</span></span>
+    </div>
+
+    <div class="set-sec">WI-FI CONNECTION</div>
+    <div class="set-row click" onclick="copyText('NX2000-ESP32','SSID copied')">
+      <span class="set-k">Camera Wi-Fi SSID</span>
+      <span class="set-v"><span>NX2000-ESP32</span><span>›</span></span>
+    </div>
+    <div class="set-row click" onclick="copyText('NxEsp32-783264','Password copied')">
+      <span class="set-k">Hotspot Password</span>
+      <span class="set-v" style="font-family:ui-monospace,monospace"><span>NxEsp32-783264</span><span>›</span></span>
+    </div>
+    <div class="set-row">
+      <span class="set-k">Camera Address</span>
+      <span class="set-v"><input id="inHost" value="http://192.168.0.1" onchange="applyCameraHost()"></span>
+    </div>
+    <div class="set-row click" onclick="applyCameraHost();pollCamera(true)">
+      <span class="set-k">Connection Status</span>
+      <span class="set-v"><span id="setConn" style="color:#fff">Checking...</span><span>›</span></span>
+    </div>
+    <div class="set-row click" onclick="copyText('nx2000remote','ESP32 AP password copied')">
+      <span class="set-k">ESP32 Setup AP</span>
+      <span class="set-v" style="font-size:13px;font-family:ui-monospace,monospace"><span>NX2000-Remote / nx2000remote</span></span>
+    </div>
+
+    <div class="set-sec">CAMERA</div>
+    <div class="set-row"><span class="set-k">Camera Body</span><span class="set-v"><span>LEICA M11-P</span><span>›</span></span></div>
+    <div class="set-row"><span class="set-k">M-Mount Lens</span><span class="set-v"><span id="setLens">Summilux-M 1:1.4/28</span><span>›</span></span></div>
+    <div class="set-row"><span class="set-k">Installed Leica Looks</span><span class="set-v"><span id="setLooks">0 / 6</span><span>›</span></span></div>
+    <div class="set-row"><span class="set-k">Battery</span><span class="set-v"><span id="setBat">92%</span><span id="setBatSvg"></span></span></div>
+
+    <div class="set-foot">
+      Connect iPhone or Mac to <b>NX2000-ESP32</b> (password <b>NxEsp32-783264</b>). Your ESP32 shutter dial &amp; GPS share this hotspot while Leica FOTOS Web syncs new shots and installs Leica Looks to camera slots 1–6.
+    </div>
+  </div>
+</section>
+
+<div id="toast"></div>
+</div>
+
+<script>
+const M11_IMG = "data:image/png;base64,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";
+const DOT_IMG = "data:image/png;base64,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";
+document.getElementById('ati').href = DOT_IMG;
+document.getElementById('fav').href = DOT_IMG;
+document.querySelectorAll('.js-m11').forEach(el => el.src = M11_IMG);
+document.querySelectorAll('.js-dot').forEach(el => el.src = DOT_IMG);
+
+const LOOKS = [
+  {id:'brs',code:'BRS',name:'Leica Brass',short:'Brass',cat:'color',accent:'FFD49B3A',mono:false,ev:0.12,cont:1.08,sat:1.08,warm:0.36,tint:-0.04,lift:0.03,grain:15,desc:'Leica Brass is a warm look with analog charm. Elevating mid tones and highlights, it radiates timeless vibrancy, reminiscent of golden hours.',p:'80,1080,192,188,180,-95,-20,70,8,6,4,251,246,234,1055,22,-16,10,1000,-6,-16,12,945,0,0,0,0,10,238,255,155,75,12'},
+  {id:'chr',code:'CHR',name:'Leica Chrome',short:'Chrome',cat:'color',accent:'FFC83B32',mono:false,ev:-0.10,cont:1.22,sat:1.18,warm:0.18,tint:0.04,lift:0.01,grain:12,desc:'Leica Chrome is inspired by classic slide films of the 1970s. Rich crimson and cobalt separation with dense shadows deliver unmistakable editorial punch.',p:'-60,1180,218,214,208,-55,-6,42,4,4,3,250,247,240,1070,12,-22,4,995,-6,-18,8,980,0,0,0,0,6,242,255,120,60,10'},
+  {id:'cls',code:'CLS',name:'Leica Classic',short:'Classic',cat:'color',accent:'FF3E8E68',mono:false,ev:-0.06,cont:1.18,sat:0.94,warm:-0.06,tint:-0.22,lift:0.02,grain:0,desc:'Leica Classic is a look designed to bring an analog cinema look to digital photography. It is bright, has high contrast and subtle greenish shadows to achieve a unique look.',p:'-30,960,212,210,204,18,-36,24,4,7,6,248,249,244,990,14,-8,12,1020,8,-8,18,975,0,0,0,0,8,240,255,140,85,14'},
+  {id:'cnt',code:'CNT',name:'Leica Contemporary',short:'Contemporary',cat:'color',accent:'FFC96A58',mono:false,ev:0.18,cont:0.96,sat:0.96,warm:0.14,tint:0.10,lift:0.05,grain:8,desc:'Leica Contemporary is a look that offers a natural and modern aesthetic. It features bright shadows, natural colors, and a subtle reddish tint, providing an authentic look.',p:'110,940,172,174,172,-30,5,15,9,8,8,250,248,246,1025,10,-5,0,995,8,0,10,990,0,0,0,0,6,242,255,145,100,8'},
+  {id:'etn',code:'ETN',name:'Leica Eternal',short:'Eternal',cat:'color',accent:'FFB87A44',mono:false,ev:0.04,cont:1.15,sat:1.06,warm:0.24,tint:-0.06,lift:0.02,grain:20,desc:'Leica Eternal brings high-contrast cinematic drama with warm orange highlights and cool slate shadows crafted for architectural and street light.',p:'20,1060,206,200,192,-70,-12,50,5,7,10,250,245,236,1045,16,-14,6,1005,12,-10,20,1020,0,0,0,0,12,238,255,130,65,16'},
+  {id:'sel',code:'SEL',name:'Leica Selenium',short:'Selenium',cat:'monochrome',accent:'FF9A8B78',mono:true,tintRGB:[139,125,107],ev:0.04,cont:1.10,sat:0,warm:0,tint:0,lift:0.03,grain:22,desc:'Leica Selenium is a look that produces a subtle brownish tint and soft contrast, reminiscent of classic selenium-toned black and white prints.',p:'20,0,196,196,196,20,20,20,6,5,4,249,246,240,1035,0,0,0,995,0,0,0,940,1,38,50,12,10,238,255,248,236,16'},
+  {id:'blu',code:'BLU',name:'Leica Blue',short:'Blue',cat:'monochrome',accent:'FF4A88D8',mono:true,tintRGB:[74,117,168],ev:0.02,cont:1.12,sat:0,warm:0,tint:0,lift:0.02,grain:16,desc:'Leica Blue creates a cool steel-blue monochrome tonality with crisp highlights and deep midnight shadows.',p:'10,0,194,194,200,10,10,-40,4,6,14,244,248,254,900,0,0,0,985,0,0,0,1120,1,34,54,12,10,238,160,205,255,14'},
+  {id:'sep',code:'SEP',name:'Leica Sepia',short:'Sepia',cat:'monochrome',accent:'FFB28252',mono:true,tintRGB:[166,123,81],ev:0.08,cont:1.05,sat:0,warm:0,tint:0,lift:0.04,grain:24,desc:'Leica Sepia evokes archival darkroom toning with warm umber midtones and gently lifted paper highlights.',p:'40,0,186,186,184,0,0,0,8,6,4,251,244,230,1080,0,0,0,995,0,0,0,850,1,36,52,12,10,238,255,220,175,18'},
+  {id:'bwh',code:'BWH',name:'Leica B&W HC',short:'B&W HC',cat:'monochrome',accent:'FFE2E6EC',mono:true,tintRGB:null,ev:0,cont:1.30,sat:0,warm:0,tint:0,lift:0,grain:30,desc:'Leica M Monochrom high-contrast monochrome delivers stark street-photography luminance, deep carbon blacks, and classic silver halide grain.',p:'0,0,224,224,224,55,55,55,3,3,3,252,252,252,1000,0,0,0,1000,0,0,0,1000,1,42,48,10,12,238,255,255,255,26'},
+  {id:'g200',code:'G200',name:'Kodak Gold 200',short:'Gold 200',cat:'film',accent:'FFE4AE1E',mono:false,ev:0.10,cont:1.04,sat:1.10,warm:0.38,tint:-0.03,lift:0.04,grain:22,desc:'Kodak Gold 200 captures warm golden daylight highlights, nostalgic amber midtones, and lush classic film saturation.',p:'100,1100,184,180,172,-110,-18,85,9,7,5,251,246,232,1050,24,-14,8,995,-4,-14,16,950,0,0,0,0,8,240,255,150,80,16'},
+  {id:'p400',code:'P400',name:'Kodak Portra 400',short:'Portra 400',cat:'film',accent:'FFE69620',mono:false,ev:0.16,cont:0.94,sat:0.90,warm:0.20,tint:0.02,lift:0.05,grain:18,desc:'Kodak Portra 400 delivers natural portrait skin tones, pastel highlight roll-off, and fine forgiving color-negative grain.',p:'150,880,166,170,162,-65,0,48,8,7,7,250,248,243,1025,18,-8,-8,992,16,0,18,975,0,0,0,0,10,238,255,140,80,14'},
+  {id:'800t',code:'800T',name:'CineStill 800T',short:'CineStill 800T',cat:'film',accent:'FFE30613',mono:false,ev:0,cont:1.06,sat:1.04,warm:-0.35,tint:-0.10,lift:0.03,grain:30,desc:'CineStill 800T brings tungsten-balanced cinema cool shadows with glowing warm practical highlights for night street scenes.',p:'0,1020,185,185,176,45,-15,-110,5,9,14,248,244,240,970,10,15,10,1000,25,15,35,1065,0,0,0,0,155,220,255,68,8,24'}
+];
+
+const ADJ_SPECS = [
+  {k:'ev',t:'EXPOSURE',min:-200,max:200,fmt:v=>(v>=0?'+':'')+(v/100).toFixed(1)+' EV',ic:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>'},
+  {k:'cont',t:'CONTRAST',min:-50,max:50,fmt:v=>(v>0?'+':'')+v,ic:'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'},
+  {k:'hi',t:'HIGHLIGHTS',min:-100,max:100,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'},
+  {k:'sh',t:'SHADOWS',min:-100,max:100,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z"/>'},
+  {k:'sat',t:'SATURATION',min:-100,max:100,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M12 3.5C12 3.5 6 10 6 14a6 6 0 0 0 12 0c0-4-6-10.5-6-10.5z"/>'},
+  {k:'warm',t:'WARMTH',min:-50,max:50,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a3.5 3.5 0 1 0 4 0z"/>'},
+  {k:'tint',t:'TINT',min:-50,max:50,fmt:v=>(v>0?'+':'')+v,ic:'<circle cx="12" cy="12" r="8"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/>'},
+  {k:'vig',t:'VIGNETTE',min:0,max:100,fmt:v=>'+'+v,ic:'<circle cx="12" cy="12" r="8" stroke-dasharray="3 2.5"/>'},
+  {k:'sharp',t:'SHARPEN',min:0,max:100,fmt:v=>'+'+v,ic:'<polygon points="12,4 20,19 4,19"/>'},
+  {k:'grain',t:'GRAIN',min:0,max:100,fmt:v=>'+'+v,ic:'<circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/>'}
+];
+
+const S = {
+  base: (location.protocol === 'file:') ? (localStorage.getItem('leica_host') || 'http://192.168.0.1') : (localStorage.getItem('leica_host_override') || ''),
+  connected: false,
+  info: {camera:'LEICA M11',ssid:'NX2000-ESP32',lens:'Summilux-M 1:1.4/28 ASPH.',film:'Standard',battery:92,installed_looks:0},
+  cameraPhotos: [],
+  localPhotos: [],
+  slots: [],
+  favs: new Set(JSON.parse(localStorage.getItem('leica_favs') || '[]')),
+  favLooks: new Set(JSON.parse(localStorage.getItem('leica_fav_looks') || '["cls","brs","sel"]')),
+  autoSync: localStorage.getItem('leica_autosync') !== '0',
+  autoSave: localStorage.getItem('leica_autosave') === '1',
+  scope: localStorage.getItem('leica_scope') || 'all',
+  initializedPoll: false,
+  knownIDs: new Set(),
+  lastLatestID: '',
+  txQueue: [],
+  txTotal: 0,
+  txDone: 0,
+  txActive: false,
+  selectMode: false,
+  selectedIDs: new Set(),
+  detailList: [],
+  detailIdx: 0,
+  exifCache: {},
+  edPhoto: null,
+  edImg: null,
+  edMode: 'looks',
+  edCat: 'color',
+  edFavOnly: false,
+  edLookID: 'cls',
+  edLookInt: 100,
+  edAdjIdx: 0,
+  edAdj: {ev:0,cont:0,hi:0,sh:0,sat:0,warm:0,tint:0,vig:0,sharp:0,grain:0},
+  edShowingOrig: false,
+  spLook: LOOKS[0],
+  spSampleIdx: 0,
+  spRatio: 0.5,
+  spSlot: 0
+};
+
+let db = null;
+function openDB(){
+  return new Promise(res=>{
+    if(!window.indexedDB){res(null);return;}
+    const req = indexedDB.open('LeicaFOTOSGalleryDB', 1);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if(!d.objectStoreNames.contains('photos')) d.createObjectStore('photos', {keyPath:'id'});
+    };
+    req.onsuccess = e => { db = e.target.result; res(db); };
+    req.onerror = () => res(null);
+  });
+}
+
+function dbGetAll(){
+  return new Promise(res=>{
+    if(!db){res([]);return;}
+    const tx = db.transaction('photos','readonly');
+    const req = tx.objectStore('photos').getAll();
+    req.onsuccess = () => {
+      const list = (req.result || []).sort((a,b)=>(b.ts||0)-(a.ts||0));
+      list.forEach(p=>{ if(p.blob && !p.objUrl) p.objUrl = URL.createObjectURL(p.blob); });
+      res(list);
+    };
+    req.onerror = () => res([]);
+  });
+}
+
+function dbPut(item){
+  return new Promise(res=>{
+    if(!db){res();return;}
+    const copy = Object.assign({}, item);
+    delete copy.objUrl;
+    const tx = db.transaction('photos','readwrite');
+    tx.objectStore('photos').put(copy);
+    tx.oncomplete = () => res();
+    tx.onerror = () => res();
+  });
+}
+
+function dbDel(id){
+  return new Promise(res=>{
+    if(!db){res();return;}
+    const tx = db.transaction('photos','readwrite');
+    tx.objectStore('photos').delete(id);
+    tx.oncomplete = () => res();
+    tx.onerror = () => res();
+  });
+}
+
+function apiURL(path){
+  const b = (S.base || '').replace(/\/+$/,'');
+  return b + path;
+}
+
+function thumbURL(p){
+  if(p.objUrl) return p.objUrl;
+  return apiURL('/api/thumb/' + p.id.split('/').map(encodeURIComponent).join('/'));
+}
+
+function fileURL(p, dl){
+  if(p.objUrl) return p.objUrl;
+  return apiURL('/api/file/' + p.id.split('/').map(encodeURIComponent).join('/')) + (dl ? '?dl=1' : '');
+}
+
+function batSVG(pct, color){
+  const bars = pct<=5?0:pct<=20?1:pct<=40?2:pct<=60?3:pct<=80?4:5;
+  const col = pct<=20 ? '#e30613' : (color || '#8e8e93');
+  let r = '';
+  for(let i=0;i<5;i++){
+    r += '<rect x="'+(2.5+i*3.9)+'" y="3" width="2.4" height="8" rx="0.5" fill="'+(i<bars?col:'rgba(255,255,255,0.14)')+'"/>';
+  }
+  return '<svg width="26" height="14" viewBox="0 0 26 14" fill="none"><rect x="0.7" y="1" width="22.4" height="12" rx="2.2" stroke="'+col+'" stroke-opacity="0.85" stroke-width="1.1"/>'+r+'<rect x="23.8" y="4.3" width="1.7" height="5.4" rx="0.8" fill="'+col+'" fill-opacity="0.85"/></svg>';
+}
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(window._tt);
+  window._tt = setTimeout(()=>t.classList.remove('show'), 2400);
+}
+
+function copyText(txt, msg){
+  if(navigator.clipboard) navigator.clipboard.writeText(txt).catch(()=>{});
+  toast(msg);
+}
+
+function fmtSize(sz){
+  if(!sz) return '0.1 MB';
+  if(sz >= 1048576) return (sz/1048576).toFixed(1) + ' MB';
+  return Math.max(1, Math.round(sz/1024)) + ' KB';
+}
+
+function formatLens(l){
+  if(!l) return 'Summilux-M 1:1.4/28 ASPH.';
+  if(l.includes('28mm f/1.4')) return 'Summilux-M 1:1.4/28 ASPH.';
+  if(l.includes('35mm f/2')) return 'Summicron-M 1:2/35 ASPH.';
+  if(l.includes('50mm f/1.2')) return 'Noctilux-M 1:1.2/50 ASPH.';
+  if(l.includes('90mm f/2.8')) return 'Elmarit-M 1:2.8/90';
+  return l;
+}
+
+function lookCodeFor(film){
+  const f = (film||'').toLowerCase();
+  if(f.includes('brass')) return 'BRS';
+  if(f.includes('classic')) return 'CLS';
+  if(f.includes('contemp')) return 'CNT';
+  if(f.includes('chrome')) return 'CHR';
+  if(f.includes('eternal')) return 'ETN';
+  if(f.includes('selen')) return 'SEL';
+  if(f.includes('blue')) return 'BLE';
+  if(f.includes('sepia')) return 'SEP';
+  if(f.includes('gold')) return 'GLD';
+  if(f.includes('800t')) return '800T';
+  if(f.includes('portra')) return 'P400';
+  return 'STD';
+}
+
+/* ====== LIVE CAMERA POLLING & SILENT AUTO-DOWNLOAD ====== */
+async function fetchJSON(path, ms){
+  const ctl = new AbortController();
+  const tm = setTimeout(()=>ctl.abort(), ms || 3500);
+  try{
+    const r = await fetch(apiURL(path), {signal:ctl.signal, cache:'no-store'});
+    clearTimeout(tm);
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return await r.json();
+  }catch(e){
+    clearTimeout(tm);
+    throw e;
+  }
+}
+
+async function pollCamera(manual){
+  try{
+    const info = await fetchJSON('/api/info', 3000);
+    const wasOff = !S.connected;
+    S.connected = true;
+    S.info = Object.assign(S.info, info);
+
+    if(wasOff || !S.initializedPoll || manual){
+      const [ph, lk] = await Promise.all([
+        fetchJSON('/api/photos', 6000),
+        fetchJSON('/api/looks', 3000).catch(()=>({slots:[]}))
+      ]);
+      S.cameraPhotos = ph.photos || [];
+      S.slots = lk.slots || [];
+      if(!S.initializedPoll){
+        S.initializedPoll = true;
+        S.cameraPhotos.forEach(p=>S.knownIDs.add(p.id));
+        S.lastLatestID = S.cameraPhotos[0] ? S.cameraPhotos[0].id : '';
+      }else{
+        checkNewPhotos(S.cameraPhotos);
+      }
+      if(manual) toast('Connected · ' + S.cameraPhotos.length + ' photos on SD');
+    }else{
+      const q = S.lastLatestID ? ('?since=' + encodeURIComponent(S.lastLatestID)) : '';
+      const inc = await fetchJSON('/api/photos' + q, 4500);
+      const fresh = (inc.photos || []).filter(p => !S.cameraPhotos.some(e => e.id === p.id));
+      if(fresh.length){
+        S.cameraPhotos = fresh.concat(S.cameraPhotos);
+        S.lastLatestID = S.cameraPhotos[0].id;
+        checkNewPhotos(fresh);
+      }
+    }
+    renderAll();
+  }catch(e){
+    S.connected = false;
+    renderHeaderStates();
+    if(manual) toast('Camera not reachable at ' + (S.base || location.origin));
+  }
+}
+
+function checkNewPhotos(list){
+  if(!S.autoSync) return;
+  const localSet = new Set(S.localPhotos.map(x=>x.id));
+  const add = [];
+  for(const p of list){
+    if(S.knownIDs.has(p.id) || localSet.has(p.id)) continue;
+    S.knownIDs.add(p.id);
+    if(S.scope === 'film' && !(p.roll > 0)) continue;
+    if(S.scope === 'cam' && (p.roll > 0)) continue;
+    add.push(p);
+  }
+  if(add.length) enqueueSync(add);
+}
+
+function enqueueSync(items){
+  if(!items.length) return;
+  if(!S.txActive){ S.txDone = 0; S.txTotal = 0; }
+  for(const p of items){
+    if(!S.txQueue.some(q=>q.id===p.id)){
+      S.txQueue.push(p);
+      S.txTotal++;
+    }
+  }
+  updateTxBar();
+  if(!S.txActive) runSyncQueue();
+}
+
+async function runSyncQueue(){
+  S.txActive = true;
+  updateTxBar();
+  while(S.txQueue.length && S.txActive){
+    const p = S.txQueue.shift();
+    updateTxBar();
+    try{
+      const r = await fetch(fileURL(p, false));
+      if(!r.ok) throw new Error('dl');
+      const blob = await r.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const localItem = {
+        id: p.id, name: p.name, size: blob.size || p.size,
+        roll: p.roll||0, film: p.film||'', date: p.date||'', lens: p.lens||S.info.lens,
+        raw: p.raw||'', blob, objUrl, ts: Date.now()
+      };
+      await dbPut(localItem);
+      const idx = S.localPhotos.findIndex(x=>x.id===p.id);
+      if(idx >= 0) S.localPhotos[idx] = localItem;
+      else S.localPhotos.unshift(localItem);
+      if(S.autoSave) triggerBlobDownload(blob, p.name);
+      S.txDone++;
+      renderGrids();
+    }catch(e){
+      S.txDone++;
+    }
+    updateTxBar();
+  }
+  S.txActive = false;
+  setTimeout(()=>{ if(!S.txActive) updateTxBar(); }, 1000);
+}
+
+function cancelSyncQueue(){
+  S.txQueue = [];
+  S.txActive = false;
+  S.txDone = 0;
+  S.txTotal = 0;
+  updateTxBar();
+  toast('Transfer cancelled');
+}
+
+function updateTxBar(){
+  const bar = document.getElementById('txBar');
+  if(S.txActive && S.txTotal > 0){
+    bar.classList.add('show');
+    const cur = Math.min(S.txDone + 1, S.txTotal);
+    document.getElementById('txLabel').textContent = 'Downloading ' + cur + ' of ' + S.txTotal;
+    const pct = Math.max(8, Math.min(100, Math.round((S.txDone / Math.max(1, S.txTotal)) * 100)));
+    document.getElementById('txFill').style.width = pct + '%';
+  }else{
+    bar.classList.remove('show');
+  }
+}
+
+/* ====== RENDER HOME & TRANSFER ====== */
+function mergedGallery(){
+  const map = new Map();
+  S.localPhotos.forEach(p => map.set(p.id, p));
+  S.cameraPhotos.forEach(p => { if(!map.has(p.id)) map.set(p.id, p); });
+  return Array.from(map.values());
+}
+
+function renderHeaderStates(){
+  const bat = S.info.battery || 92;
+  document.getElementById('homeCamSub').textContent = S.connected ? 'Connected' : 'Not connected';
+  document.getElementById('homeBatSvg').innerHTML = batSVG(bat, '#7e7e84');
+  document.getElementById('txBatPct').textContent = bat + '%';
+  document.getElementById('txBatSvg').innerHTML = batSVG(bat, '#8e8e93');
+  document.getElementById('discLbl').textContent = S.connected ? 'DISCONNECT' : 'CONNECT';
+  document.getElementById('setConn').textContent = S.connected ? 'Connected' : 'Not connected';
+  document.getElementById('setConn').style.color = S.connected ? '#fff' : '#8e8e93';
+  document.getElementById('setLens').textContent = formatLens(S.info.lens);
+  const usedLooks = S.slots.filter(s=>s.used).length || S.info.installed_looks || 0;
+  document.getElementById('setLooks').textContent = usedLooks + ' / 6';
+  document.getElementById('setBat').textContent = bat + '%';
+  document.getElementById('setBatSvg').innerHTML = batSVG(bat, '#8e8e93');
+  document.getElementById('looksOnlineTxt').textContent = S.connected ? 'Connected' : 'Offline';
+  document.getElementById('looksOnlineTxt').style.color = S.connected ? '#fff' : '#6e6e74';
+}
+
+function renderGrids(){
+  const homeList = mergedGallery();
+  const hg = document.getElementById('homeGrid');
+  document.getElementById('homeEmpty').style.display = homeList.length ? 'none' : 'block';
+  hg.innerHTML = homeList.map((p,i)=>'<div class="tile" onclick="openDetail(\'home\','+i+')"><img loading="lazy" src="'+thumbURL(p)+'" alt=""></div>').join('');
+
+  const sdList = S.cameraPhotos.length ? S.cameraPhotos : S.localPhotos;
+  const sg = document.getElementById('sdGrid');
+  sg.className = 'grid3' + (S.selectMode ? ' selecting' : '');
+  document.getElementById('sdEmpty').style.display = sdList.length ? 'none' : 'block';
+  sg.innerHTML = sdList.map((p,i)=>{
+    const sel = S.selectedIDs.has(p.id);
+    return '<div class="tile'+(sel?' selected':'')+'" onclick="onSdTileClick('+i+',\''+p.id.replace(/'/g,"\\'")+'\')"><img loading="lazy" src="'+thumbURL(p)+'" alt=""><div class="sel-ring"></div><div class="sel-chk">'+(sel?'✓':'')+'</div></div>';
+  }).join('');
+  document.getElementById('selCnt').textContent = S.selectedIDs.size + ' selected';
+}
+
+function renderAll(){
+  renderHeaderStates();
+  renderGrids();
+  renderLooksLibrary();
+}
+
+function openTransferSheet(){
+  document.getElementById('scr-transfer').classList.add('active');
+  renderGrids();
+}
+function closeTransferSheet(){
+  S.selectMode = false;
+  S.selectedIDs.clear();
+  document.getElementById('selBar').classList.remove('show');
+  document.getElementById('btnBatchSel').classList.remove('on');
+  document.getElementById('scr-transfer').classList.remove('active');
+}
+function toggleConnectAction(){
+  if(S.connected){
+    cancelSyncQueue();
+    S.connected = false;
+    renderHeaderStates();
+    toast('Disconnected');
+  }else{
+    pollCamera(true);
+  }
+}
+function toggleSelectMode(){
+  S.selectMode = !S.selectMode;
+  if(!S.selectMode) S.selectedIDs.clear();
+  document.getElementById('selBar').classList.toggle('show', S.selectMode);
+  document.getElementById('btnBatchSel').classList.toggle('on', S.selectMode);
+  renderGrids();
+}
+function onSdTileClick(idx, id){
+  if(S.selectMode){
+    if(S.selectedIDs.has(id)) S.selectedIDs.delete(id);
+    else S.selectedIDs.add(id);
+    renderGrids();
+  }else{
+    openDetail('sd', idx);
+  }
+}
+function syncAllMissing(){
+  const localSet = new Set(S.localPhotos.map(x=>x.id));
+  const missing = S.cameraPhotos.filter(p=>!localSet.has(p.id));
+  if(!missing.length){ toast('All camera photos synced'); return; }
+  enqueueSync(missing);
+}
+function downloadSelectedZip(){
+  const ids = Array.from(S.selectedIDs);
+  if(!ids.length){ toast('Select photos first'); return; }
+  const url = apiURL('/api/zip?f=' + ids.map(encodeURIComponent).join(','));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'Leica_M11_Photos.zip';
+  a.click();
+  toast('Downloading ZIP (' + ids.length + ' photos)');
+}
+
+/* ====== FILMSTRIP VIEWER & EXIF DARK MAP ====== */
+function openDetail(src, idx){
+  S.detailList = (src === 'sd' && S.cameraPhotos.length) ? S.cameraPhotos : mergedGallery();
+  if(!S.detailList.length) return;
+  S.detailIdx = Math.max(0, Math.min(idx, S.detailList.length - 1));
+  document.getElementById('scr-detail').classList.add('active');
+  renderDetail();
+}
+function closeDetail(){ document.getElementById('scr-detail').classList.remove('active'); }
+
+function currentPhoto(){ return S.detailList[S.detailIdx]; }
+
+function favIconSVG(on){
+  return '<svg width="19" height="19" viewBox="0 0 24 24" fill="'+(on?'#fff':'none')+'" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"><polygon points="12,2.8 14.9,8.7 21.4,9.6 16.7,14.2 17.8,20.7 12,17.6 6.2,20.7 7.3,14.2 2.6,9.6 9.1,8.7"/></svg>';
+}
+
+function renderDetail(){
+  const p = currentPhoto();
+  if(!p) return;
+  document.getElementById('detName').textContent = p.name;
+  document.getElementById('detDate').textContent = p.date || '';
+  const img = document.getElementById('detImg');
+  img.style.transform = 'scale(1)';
+  img.src = fileURL(p, false);
+  const fav = S.favs.has(p.id);
+  document.getElementById('detFavBtn').innerHTML = favIconSVG(fav);
+  document.getElementById('infoFavBtn').innerHTML = favIconSVG(fav);
+
+  const fs = document.getElementById('filmstrip');
+  fs.innerHTML = S.detailList.map((it, i)=>
+    '<button class="fs-item'+(i===S.detailIdx?' on':'')+'" onclick="jumpDetail('+i+')"><img src="'+thumbURL(it)+'" alt=""><span class="fs-dot"></span></button>'
+  ).join('');
+  const activeEl = fs.children[S.detailIdx];
+  if(activeEl) activeEl.scrollIntoView({behavior:'smooth', inline:'center', block:'nearest'});
+}
+
+function jumpDetail(i){ S.detailIdx = i; renderDetail(); }
+
+function toggleCurrentFav(){
+  const p = currentPhoto(); if(!p) return;
+  if(S.favs.has(p.id)) S.favs.delete(p.id); else S.favs.add(p.id);
+  localStorage.setItem('leica_favs', JSON.stringify(Array.from(S.favs)));
+  const fav = S.favs.has(p.id);
+  document.getElementById('detFavBtn').innerHTML = favIconSVG(fav);
+  document.getElementById('infoFavBtn').innerHTML = favIconSVG(fav);
+}
+
+async function shareCurrentPhoto(){
+  const p = currentPhoto(); if(!p) return;
+  try{
+    let blob = p.blob;
+    if(!blob){
+      toast('Downloading full-res...');
+      const r = await fetch(fileURL(p, false));
+      blob = await r.blob();
+    }
+    const f = new File([blob], p.name, {type:'image/jpeg'});
+    if(navigator.canShare && navigator.canShare({files:[f]})){
+      await navigator.share({files:[f], title:p.name});
+      return;
+    }
+    triggerBlobDownload(blob, p.name);
+    toast('Saved ' + p.name);
+  }catch(e){
+    const a = document.createElement('a');
+    a.href = fileURL(p, true);
+    a.download = p.name;
+    a.click();
+  }
+}
+
+function triggerBlobDownload(blob, name){
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u; a.download = name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(u), 2000);
+}
+
+async function deleteCurrentLocal(){
+  const p = currentPhoto(); if(!p) return;
+  const idx = S.localPhotos.findIndex(x=>x.id===p.id);
+  if(idx >= 0){
+    S.localPhotos.splice(idx, 1);
+    await dbDel(p.id);
+    renderGrids();
+    toast('Removed local copy');
+  }else{
+    toast('Stored on camera SD');
+  }
+}
+
+async function openInfoSheet(){
+  const p = currentPhoto(); if(!p) return;
+  document.getElementById('infoPeekImg').src = thumbURL(p);
+  document.getElementById('infoLens').textContent = formatLens(p.lens || S.info.lens);
+  document.getElementById('infoLookCode').textContent = lookCodeFor(p.film);
+  document.getElementById('infoFileSpec').textContent = '20 MP • 5472 X 3648 • ' + fmtSize(p.size);
+  const fw = document.getElementById('infoFmtWrap');
+  if(p.raw){
+    fw.innerHTML = '<button class="raw-link" onclick="downloadRaw(\''+p.raw.replace(/'/g,"\\'")+'\')">JPG · SRW</button>';
+  }else{
+    fw.textContent = 'JPG';
+  }
+  document.getElementById('scr-info').classList.add('active');
+
+  let ex = S.exifCache[p.id];
+  if(!ex && S.connected && !p.id.startsWith('EDIT_')){
+    try{
+      ex = await fetchJSON('/api/exif/' + p.id.split('/').map(encodeURIComponent).join('/'), 3500);
+      S.exifCache[p.id] = ex;
+    }catch(e){}
+  }
+  ex = ex || {};
+  document.getElementById('exF').textContent = (ex.aperture||'1.4').replace(/^f\//i,'');
+  document.getElementById('exS').textContent = (ex.shutter||'1/250').replace(/s$/i,'');
+  document.getElementById('exISO').textContent = ex.iso || '200';
+  document.getElementById('exEV').textContent = '0';
+  if(ex.lens) document.getElementById('infoLens').textContent = formatLens(ex.lens);
+  document.getElementById('infoGpsTxt').textContent = ex.gps ? ex.gps : 'SHANGHAI, CHINA';
+}
+function closeInfoSheet(){ document.getElementById('scr-info').classList.remove('active'); }
+function downloadRaw(rawPath){
+  const a = document.createElement('a');
+  a.href = apiURL('/api/file/' + rawPath.split('/').map(encodeURIComponent).join('/')) + '?dl=1';
+  a.download = rawPath.split('/').pop();
+  a.click();
+  toast('Downloading RAW ' + rawPath.split('/').pop());
+}
+
+/* ====== GPU/CANVAS LEICA LOOKS & COLOR GRADING ENGINE ====== */
+function applyColorGradeToImageData(imgData, preset, intensity, adj){
+  const d = imgData.data;
+  const n = d.length;
+  const k = Math.max(0, Math.min(1, intensity / 100));
+
+  const ev = (preset ? preset.ev * k : 0) + (adj.ev / 100);
+  const evGain = Math.pow(2, ev);
+  const cont = (preset ? (1 + (preset.cont - 1) * k) : 1) * (1 + adj.cont / 100 * 0.7);
+  const sat = Math.max(0, (preset ? (1 + (preset.sat - 1) * k) : 1) * (1 + adj.sat / 100));
+  const warm = (preset ? preset.warm * k : 0) + (adj.warm / 50 * 0.35);
+  const tint = (preset ? preset.tint * k : 0) + (adj.tint / 50 * 0.25);
+  const lift = (preset ? preset.lift * k : 0) * 255;
+  const hi = adj.hi / 100 * 0.35;
+  const sh = adj.sh / 100 * 0.38;
+  const isMono = preset && preset.mono && k > 0.01;
+  const tintRGB = (preset && preset.tintRGB) ? preset.tintRGB : null;
+  const grainAmp = adj.grain * 0.42;
+
+  const rMul = evGain * (1 + warm * 0.16 + tint * 0.06);
+  const gMul = evGain * (1 - tint * 0.09);
+  const bMul = evGain * (1 - warm * 0.18 + tint * 0.05);
+
+  let seed = 1337;
+  for(let i=0;i<n;i+=4){
+    let r = d[i] * rMul;
+    let g = d[i+1] * gMul;
+    let b = d[i+2] * bMul;
+
+    if(hi !== 0 || sh !== 0){
+      const lum = (0.299*r + 0.587*g + 0.114*b) / 255;
+      if(sh !== 0 && lum < 0.5){
+        const w = (1 - lum * 2);
+        const add = sh * 90 * w * w;
+        r += add; g += add; b += add;
+      }
+      if(hi !== 0 && lum > 0.5){
+        const w = (lum - 0.5) * 2;
+        const add = hi * 90 * w * w;
+        r += add; g += add; b += add;
+      }
+    }
+
+    r = (r - 127.5) * cont + 127.5 + lift;
+    g = (g - 127.5) * cont + 127.5 + lift;
+    b = (b - 127.5) * cont + 127.5 + lift;
+
+    const l = 0.299*r + 0.587*g + 0.114*b;
+    r = l + (r - l) * sat;
+    g = l + (g - l) * sat;
+    b = l + (b - l) * sat;
+
+    if(isMono && tintRGB){
+      const m = 0.28 * k;
+      const tr = l * (tintRGB[0] / 128);
+      const tg = l * (tintRGB[1] / 128);
+      const tb = l * (tintRGB[2] / 128);
+      r = r*(1-m) + tr*m;
+      g = g*(1-m) + tg*m;
+      b = b*(1-m) + tb*m;
+    }
+
+    if(grainAmp > 0.5){
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const gn = ((seed & 255) / 127.5 - 1) * grainAmp;
+      r += gn; g += gn; b += gn;
+    }
+
+    d[i]   = r < 0 ? 0 : r > 255 ? 255 : r;
+    d[i+1] = g < 0 ? 0 : g > 255 ? 255 : g;
+    d[i+2] = b < 0 ? 0 : b > 255 ? 255 : b;
+  }
+}
+
+function renderGradedToCanvas(img, canvas, maxEdge, preset, intensity, adj){
+  const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', {willReadFrequently:true});
+  ctx.drawImage(img, 0, 0, w, h);
+  if(preset || Object.values(adj).some(v=>v!==0)){
+    const idata = ctx.getImageData(0, 0, w, h);
+    applyColorGradeToImageData(idata, preset, intensity, adj);
+    ctx.putImageData(idata, 0, 0);
+    if(adj.vig > 0){
+      const g = ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*0.25,w/2,h/2,Math.max(w,h)*0.72);
+      g.addColorStop(0,'rgba(0,0,0,0)');
+      g.addColorStop(1,'rgba(0,0,0,'+(adj.vig/100*0.65)+')');
+      ctx.fillStyle = g;
+      ctx.fillRect(0,0,w,h);
+    }
+  }
+}
+
+function loadCORSImage(url){
+  return new Promise((res, rej)=>{
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => res(im);
+    im.onerror = rej;
+    im.src = url;
+  });
+}
+
+async function openEditor(mode){
+  const p = currentPhoto(); if(!p) return;
+  S.edPhoto = p;
+  S.edMode = mode || 'looks';
+  S.edCat = 'color';
+  S.edFavOnly = false;
+  S.edLookID = 'cls';
+  S.edLookInt = 100;
+  S.edAdj = {ev:0,cont:0,hi:0,sh:0,sat:0,warm:0,tint:0,vig:0,sharp:0,grain:0};
+  S.edAdjIdx = 0;
+  document.getElementById('edMicro').classList.remove('show');
+  document.getElementById('scr-editor').classList.add('active');
+  setEditorTab(mode === 'adjust' ? 'adjust' : 'color');
+
+  try{
+    S.edImg = await loadCORSImage(fileURL(p, false));
+    renderEditorCanvas();
+    renderEditorThumbs();
+  }catch(e){
+    toast('Failed to load photo for editing');
+  }
+}
+function closeEditor(){ document.getElementById('scr-editor').classList.remove('active'); }
+
+function setEditorTab(tab){
+  ['color','monochrome','film','adjust'].forEach(t=>{
+    document.getElementById('tab-'+t).classList.toggle('on', t===tab && !S.edFavOnly);
+  });
+  document.getElementById('btnFavLook').classList.toggle('on', S.edFavOnly);
+  if(tab === 'adjust'){
+    S.edMode = 'adjust';
+    S.edFavOnly = false;
+    document.getElementById('lookStrip').style.display = 'none';
+    document.getElementById('adjWrap').classList.add('show');
+    document.getElementById('edHud').style.display = 'none';
+    document.getElementById('edMicro').classList.remove('show');
+    renderAdjTools();
+  }else{
+    S.edMode = 'looks';
+    S.edCat = tab;
+    S.edFavOnly = false;
+    document.getElementById('lookStrip').style.display = 'flex';
+    document.getElementById('adjWrap').classList.remove('show');
+    document.getElementById('edHud').style.display = 'flex';
+    renderEditorThumbs();
+  }
+}
+
+function toggleFavLookFilter(){
+  S.edMode = 'looks';
+  S.edFavOnly = !S.edFavOnly;
+  document.getElementById('btnFavLook').classList.toggle('on', S.edFavOnly);
+  ['color','monochrome','film','adjust'].forEach(t=>document.getElementById('tab-'+t).classList.toggle('on', !S.edFavOnly && t===S.edCat));
+  document.getElementById('lookStrip').style.display = 'flex';
+  document.getElementById('adjWrap').classList.remove('show');
+  document.getElementById('edHud').style.display = 'flex';
+  renderEditorThumbs();
+}
+
+function toggleLookSliders(){
+  document.getElementById('edMicro').classList.toggle('show');
+  document.getElementById('slInt').value = S.edLookInt;
+  document.getElementById('svInt').textContent = S.edLookInt;
+  document.getElementById('slGrn').value = S.edAdj.grain;
+  document.getElementById('svGrn').textContent = S.edAdj.grain;
+}
+
+function onLookSlider(){
+  S.edLookInt = +document.getElementById('slInt').value;
+  S.edAdj.grain = +document.getElementById('slGrn').value;
+  document.getElementById('svInt').textContent = S.edLookInt;
+  document.getElementById('svGrn').textContent = S.edAdj.grain;
+  renderEditorCanvas();
+}
+
+function renderEditorCanvas(){
+  if(!S.edImg) return;
+  const preset = S.edShowingOrig ? null : LOOKS.find(l=>l.id===S.edLookID);
+  const adj = S.edShowingOrig ? {ev:0,cont:0,hi:0,sh:0,sat:0,warm:0,tint:0,vig:0,sharp:0,grain:0} : S.edAdj;
+  renderGradedToCanvas(S.edImg, document.getElementById('edCanvas'), 1080, preset, S.edLookInt, adj);
+  const active = LOOKS.find(l=>l.id===S.edLookID);
+  if(active){
+    document.getElementById('hudPrefix').textContent = active.cat === 'film' ? 'FILM' : 'LEICA';
+    document.getElementById('hudName').textContent = active.short.toUpperCase();
+    document.getElementById('hudInt').textContent = S.edLookInt;
+    document.getElementById('hudGrn').textContent = S.edAdj.grain;
+  }
+}
+
+function renderEditorThumbs(){
+  const items = S.edFavOnly ? LOOKS.filter(l=>S.favLooks.has(l.id)) : LOOKS.filter(l=>l.cat===S.edCat);
+  const strip = document.getElementById('lookStrip');
+  strip.innerHTML = items.map(l=>{
+    const on = S.edLookID === l.id;
+    const fav = S.favLooks.has(l.id);
+    return '<div class="lk-card'+(on?' on':'')+'" onclick="selectLook(\''+l.id+'\')">'
+      + '<div class="lk-thumb"><canvas id="lkt_'+l.id+'"></canvas>'
+      + '<div class="lk-ov"><span onclick="event.stopPropagation();toggleFavLook(\''+l.id+'\')">'+(fav?'★':'☆')+'</span>'
+      + '<span onclick="event.stopPropagation();toggleLookSliders()">≡</span></div></div>'
+      + '<div class="lk-lbl"><div class="a">'+(l.cat==='film'?'FILM':'LEICA')+'</div><div class="b">'+l.code+'</div></div></div>';
+  }).join('');
+  if(S.edImg){
+    const zeroAdj = {ev:0,cont:0,hi:0,sh:0,sat:0,warm:0,tint:0,vig:0,sharp:0,grain:0};
+    items.forEach(l=>{
+      const c = document.getElementById('lkt_'+l.id);
+      if(c) renderGradedToCanvas(S.edImg, c, 150, l, 100, zeroAdj);
+    });
+  }
+}
+
+function selectLook(id){
+  if(S.edLookID === id){ toggleLookSliders(); return; }
+  S.edLookID = id;
+  S.edLookInt = 100;
+  const l = LOOKS.find(x=>x.id===id);
+  S.edAdj.grain = l ? l.grain : 0;
+  renderEditorCanvas();
+  renderEditorThumbs();
+}
+
+function toggleFavLook(id){
+  if(S.favLooks.has(id)) S.favLooks.delete(id); else S.favLooks.add(id);
+  localStorage.setItem('leica_fav_looks', JSON.stringify(Array.from(S.favLooks)));
+  renderEditorThumbs();
+}
+
+function renderAdjTools(){
+  const sp = ADJ_SPECS[S.edAdjIdx];
+  document.getElementById('adjTitle').textContent = sp.t;
+  document.getElementById('adjVal').textContent = sp.fmt(S.edAdj[sp.k]);
+  const sl = document.getElementById('adjSlider');
+  sl.min = sp.min; sl.max = sp.max; sl.value = S.edAdj[sp.k];
+  document.getElementById('adjTools').innerHTML = ADJ_SPECS.map((s,i)=>{
+    const on = i === S.edAdjIdx;
+    const mod = S.edAdj[s.k] !== 0;
+    return '<button class="adj-t'+(on?' on':'')+(mod?' mod':'')+'" onclick="pickAdj('+i+')"><span class="ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">'+s.ic+'</svg></span><span class="nm">'+s.t+'</span></button>';
+  }).join('');
+}
+function pickAdj(i){ S.edAdjIdx = i; renderAdjTools(); }
+function onAdjSlide(){
+  const sp = ADJ_SPECS[S.edAdjIdx];
+  S.edAdj[sp.k] = +document.getElementById('adjSlider').value;
+  document.getElementById('adjVal').textContent = sp.fmt(S.edAdj[sp.k]);
+  renderEditorCanvas();
+}
+function resetAdjustments(){
+  S.edAdj = {ev:0,cont:0,hi:0,sh:0,sat:0,warm:0,tint:0,vig:0,sharp:0,grain:0};
+  renderAdjTools();
+  renderEditorCanvas();
+}
+
+async function saveEditedPhoto(){
+  if(!S.edImg || !S.edPhoto) return;
+  const btn = document.getElementById('edDoneBtn');
+  btn.textContent = '...';
+  const out = document.createElement('canvas');
+  const preset = LOOKS.find(l=>l.id===S.edLookID);
+  renderGradedToCanvas(S.edImg, out, 4096, preset, S.edLookInt, S.edAdj);
+  out.toBlob(async blob=>{
+    btn.textContent = 'Done';
+    if(!blob){ toast('Export failed'); return; }
+    const name = 'EDIT_' + S.edPhoto.name;
+    const objUrl = URL.createObjectURL(blob);
+    const rec = {
+      id:'EDIT_'+Date.now(), name, size:blob.size, roll:0,
+      film: preset ? preset.name : S.edPhoto.film,
+      date: new Date().toISOString().slice(0,16).replace('T',' '),
+      lens: S.edPhoto.lens || S.info.lens, blob, objUrl, ts: Date.now()
+    };
+    await dbPut(rec);
+    S.localPhotos.unshift(rec);
+    renderGrids();
+    closeEditor();
+    const f = new File([blob], name, {type:'image/jpeg'});
+    if(navigator.canShare && navigator.canShare({files:[f]})){
+      try{ await navigator.share({files:[f]}); return; }catch(e){}
+    }
+    triggerBlobDownload(blob, name);
+    toast('Saved edited JPEG');
+  }, 'image/jpeg', 0.94);
+}
+
+/* ====== LEICA LOOKS LIBRARY & SPLIT-SCREEN WIRELESS CAMERA INSTALLER ====== */
+function openLooksLibrary(){
+  document.getElementById('scr-looks').classList.add('active');
+  renderLooksLibrary();
+  if(S.connected) fetchJSON('/api/looks', 3000).then(r=>{S.slots=r.slots||[];renderLooksLibrary();}).catch(()=>{});
+}
+function closeLooksLibrary(){ document.getElementById('scr-looks').classList.remove('active'); }
+
+function renderLooksLibrary(){
+  const slots = S.slots.length ? S.slots : [0,1,2,3,4,5].map(i=>({slot:i,used:false,code:''}));
+  document.getElementById('looksSlots').innerHTML = slots.map(s=>
+    '<div class="slot-chip'+(s.used?' used':'')+'"><span class="sn">SLOT '+(s.slot+1)+'</span>'
+    + (s.used ? '<span class="stack-code"><span class="l1">LEICA</span><span class="l2">'+s.code+'</span></span>' : '<span style="color:#4a4a50">—</span>')
+    + '</div>'
+  ).join('');
+
+  const cats = [{k:'color',t:'LEICA COLOR LOOKS'},{k:'monochrome',t:'LEICA MONOCHROME LOOKS'},{k:'film',t:'CLASSIC FILM STOCKS'}];
+  document.getElementById('looksList').innerHTML = cats.map(c=>{
+    const rows = LOOKS.filter(l=>l.cat===c.k).map(l=>{
+      const inst = S.slots.find(s=>s.used && s.code===l.code);
+      return '<button class="lk-row" onclick="openSplitView(\''+l.id+'\')">'
+        + '<div class="lk-badge-sq"><span class="stack-code"><span class="l1">'+(l.cat==='film'?'FILM':'LEICA')+'</span><span class="l2">'+l.code+'</span></span></div>'
+        + '<div class="lk-row-info"><div class="lk-row-name"><span>'+l.short+'</span>'+(inst?'<span class="lk-slot-tag">SLOT '+(inst.slot+1)+'</span>':'')+'</div>'
+        + '<div class="lk-row-desc">'+l.desc+'</div></div><span style="color:#6e6e74;font-size:18px">›</span></button>';
+    }).join('');
+    return '<div class="lk-list-sec">'+c.t+'</div>' + rows;
+  }).join('');
+}
+
+async function openSplitView(id){
+  const l = LOOKS.find(x=>x.id===id) || LOOKS[0];
+  S.spLook = l;
+  S.spSampleIdx = 0;
+  S.spRatio = 0.5;
+  const inst = S.slots.find(s=>s.used && s.code===l.code);
+  const empty = S.slots.find(s=>!s.used);
+  S.spSlot = inst ? inst.slot : (empty ? empty.slot : 0);
+
+  document.getElementById('spName').textContent = l.short;
+  document.getElementById('spCode').textContent = l.code;
+  document.getElementById('spDesc').textContent = l.desc;
+  document.getElementById('scr-split').classList.add('active');
+  renderSplitControls();
+  await renderSplitCanvases();
+}
+function closeSplitView(){ document.getElementById('scr-split').classList.remove('active'); }
+
+function renderSplitControls(){
+  const samples = mergedGallery().slice(0, 3);
+  document.getElementById('spSamples').innerHTML = samples.map((p,i)=>
+    '<button class="sample-btn'+(i===S.spSampleIdx?' on':'')+'" onclick="pickSplitSample('+i+')"><img src="'+thumbURL(p)+'" alt=""></button>'
+  ).join('');
+
+  document.getElementById('spSlotPills').innerHTML = [0,1,2,3,4,5].map(i=>
+    '<button class="'+(i===S.spSlot?'on':'')+'" onclick="pickSplitSlot('+i+')">'+(i+1)+'</button>'
+  ).join('');
+
+  const inst = S.slots.find(s=>s.used && s.slot===S.spSlot && s.code===S.spLook.code);
+  document.getElementById('spInstallBtn').textContent = 'Transfer to Leica M11 (Slot ' + (S.spSlot+1) + ')';
+  document.getElementById('spRemoveBtn').style.display = inst ? 'block' : 'none';
+}
+
+function pickSplitSample(i){ S.spSampleIdx = i; renderSplitControls(); renderSplitCanvases(); }
+function pickSplitSlot(i){ S.spSlot = i; renderSplitControls(); }
+
+function updateSplitClip(){
+  const pct = Math.round(S.spRatio * 100);
+  document.getElementById('spOrig').style.clipPath = 'inset(0 '+(100-pct)+'% 0 0)';
+  document.getElementById('spLine').style.left = pct + '%';
+  document.getElementById('spArrows').style.left = pct + '%';
+}
+
+async function renderSplitCanvases(){
+  const samples = mergedGallery().slice(0, 3);
+  const p = samples[S.spSampleIdx];
+  updateSplitClip();
+  if(!p) return;
+  try{
+    const im = await loadCORSImage(fileURL(p, false));
+    const z = {ev:0,cont:0,hi:0,sh:0,sat:0,warm:0,tint:0,vig:0,sharp:0,grain:0};
+    renderGradedToCanvas(im, document.getElementById('spOrig'), 900, null, 0, z);
+    renderGradedToCanvas(im, document.getElementById('spStyled'), 900, S.spLook, 100, Object.assign({}, z, {grain:S.spLook.grain}));
+  }catch(e){}
+}
+
+async function installLookToCamera(){
+  const l = S.spLook;
+  const btn = document.getElementById('spInstallBtn');
+  btn.textContent = 'Transferring...';
+  const qs = 'slot=' + S.spSlot
+    + '&code=' + encodeURIComponent(l.code)
+    + '&name=' + encodeURIComponent(l.name)
+    + '&desc=' + encodeURIComponent(l.desc.slice(0,48))
+    + '&accent=' + encodeURIComponent(l.accent)
+    + '&p=' + encodeURIComponent(l.p);
+  try{
+    const r = await fetch(apiURL('/api/looks/install?' + qs), {method:'POST'});
+    const j = await r.json();
+    if(!j.ok) throw new Error('err');
+    const lk = await fetchJSON('/api/looks', 3000);
+    S.slots = lk.slots || [];
+    renderLooksLibrary();
+    renderSplitControls();
+    toast('Installed ' + l.name + ' to Slot ' + (S.spSlot+1));
+  }catch(e){
+    renderSplitControls();
+    toast('Install failed · check NX2000-ESP32 Wi-Fi');
+  }
+}
+
+async function removeLookFromCamera(){
+  try{
+    await fetch(apiURL('/api/looks/delete?slot=' + S.spSlot), {method:'POST'});
+    const lk = await fetchJSON('/api/looks', 3000);
+    S.slots = lk.slots || [];
+    renderLooksLibrary();
+    renderSplitControls();
+    toast('Removed Slot ' + (S.spSlot+1));
+  }catch(e){
+    toast('Remove failed');
+  }
+}
+
+/* ====== SETTINGS ====== */
+function openSettings(){
+  document.getElementById('swAutoSync').checked = S.autoSync;
+  document.getElementById('swAutoSave').checked = S.autoSave;
+  document.getElementById('setScope').textContent = S.scope==='film'?'Film Rolls':S.scope==='cam'?'Camera JPG':'All New';
+  document.getElementById('inHost').value = S.base || location.origin;
+  renderHeaderStates();
+  document.getElementById('scr-settings').classList.add('active');
+}
+function closeSettings(){ document.getElementById('scr-settings').classList.remove('active'); }
+function savePrefs(){
+  S.autoSync = document.getElementById('swAutoSync').checked;
+  S.autoSave = document.getElementById('swAutoSave').checked;
+  localStorage.setItem('leica_autosync', S.autoSync ? '1' : '0');
+  localStorage.setItem('leica_autosave', S.autoSave ? '1' : '0');
+}
+function cycleScope(){
+  const order = ['all','film','cam'];
+  S.scope = order[(order.indexOf(S.scope)+1)%order.length];
+  localStorage.setItem('leica_scope', S.scope);
+  document.getElementById('setScope').textContent = S.scope==='film'?'Film Rolls':S.scope==='cam'?'Camera JPG':'All New';
+}
+function applyCameraHost(){
+  const v = document.getElementById('inHost').value.trim().replace(/\/+$/,'');
+  if(location.protocol === 'file:'){
+    S.base = v || 'http://192.168.0.1';
+    localStorage.setItem('leica_host', S.base);
+  }else{
+    S.base = (v === location.origin) ? '' : v;
+    localStorage.setItem('leica_host_override', S.base);
+  }
+}
+
+/* ====== GESTURES (Split Drag + Long Press Original + Swipe Viewer) ====== */
+(function bindGestures(){
+  const sw = document.getElementById('splitWrap');
+  let drag = false;
+  const move = clientX => {
+    const r = sw.getBoundingClientRect();
+    S.spRatio = Math.max(0.06, Math.min(0.94, (clientX - r.left) / Math.max(1, r.width)));
+    updateSplitClip();
+  };
+  sw.addEventListener('pointerdown', e=>{ drag=true; sw.setPointerCapture(e.pointerId); move(e.clientX); });
+  sw.addEventListener('pointermove', e=>{ if(drag) move(e.clientX); });
+  sw.addEventListener('pointerup', ()=>{ drag=false; });
+
+  const es = document.getElementById('edStage');
+  let lp = null;
+  es.addEventListener('pointerdown', e=>{
+    if(e.target.closest('button,.ed-hud')) return;
+    lp = setTimeout(()=>{ S.edShowingOrig = true; renderEditorCanvas(); }, 180);
+  });
+  const endLP = ()=>{ clearTimeout(lp); if(S.edShowingOrig){ S.edShowingOrig=false; renderEditorCanvas(); } };
+  es.addEventListener('pointerup', endLP);
+  es.addEventListener('pointercancel', endLP);
+
+  const ds = document.getElementById('detStage');
+  let sx=0, sy=0;
+  ds.addEventListener('touchstart', e=>{ sx=e.touches[0].clientX; sy=e.touches[0].clientY; }, {passive:true});
+  ds.addEventListener('touchend', e=>{
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if(Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)){
+      if(dx < 0 && S.detailIdx + 1 < S.detailList.length) jumpDetail(S.detailIdx + 1);
+      else if(dx > 0 && S.detailIdx > 0) jumpDetail(S.detailIdx - 1);
+    }else if(dy < -55 && Math.abs(dy) > Math.abs(dx)){
+      openInfoSheet();
+    }
+  }, {passive:true});
+})();
+
+/* ====== BOOT ====== */
+(async function boot(){
+  await openDB();
+  S.localPhotos = await dbGetAll();
+  renderAll();
+  await pollCamera(false);
+  setInterval(()=>pollCamera(false), 3500);
+})();
+</script>
+</body>
+</html>
