@@ -209,17 +209,14 @@ static uint32_t monotonic_ms(void) {
 }
 
 static int active_xfd = -1;
-static long g_fotos_pid = 0;
 static int g_child_close_fds[10];
 static int g_child_close_cnt = 0;
-static void *g_shm_ptr_global = NULL;
 
 static void close_inherited_hw_fds(void) {
 #ifndef HOST_PREVIEW
     for (int i = 0; i < g_child_close_cnt; i++) {
         if (g_child_close_fds[i] >= 0) sc1(SYS_CLOSE, g_child_close_fds[i]);
     }
-    if (g_shm_ptr_global) sc1(SYS_SHMDT, (long)g_shm_ptr_global);
 #endif
 }
 
@@ -237,7 +234,6 @@ static int write_all(int fd, const void *buf, uint32_t len) {
         if (w == -4) continue;
         if (w <= 0) {
             if (fd == active_xfd) {
-                if (g_fotos_pid > 0) sc2(SYS_KILL, g_fotos_pid, 15);
                 sc3(SYS_WRITE, 1, (long)"[m11] X socket write failed\n", 28);
                 sc1(SYS_EXIT, 75);
             }
@@ -1850,6 +1846,9 @@ static void draw_status_card(const CamState *st) {
 
 #include "leica_film.h"
 #include "leica_gps.h"
+#ifndef HOST_PREVIEW
+#define FOTOS_UI_ONLY
+#endif
 #include "leica_fotos.h"
 
 static void draw_status_tile(const CamState *st, int idx) {
@@ -5522,30 +5521,14 @@ static uint32_t mt_isqrt(uint32_t n) {
 /* ---- Main ---- */
 void arm_main(void) {
     log_msg("[m11] enter arm_main\n");
-    fotos_set_pause(0);
-    lens_presets_load();
-    film_cfg_load();
-    roll_cfg_load();
-    film_custom_looks_load();
-    /* Spawn Leica FOTOS HTTP :80 worker BEFORE X11 or /dev/input/event* open -> ZERO leaked hw fds!
-     * Worker waits for wlan.sh READY, binds ONLY 192.168.0.1:80, and closes immediately on KEY_POWER pause. */
-    long fotos_worker = fotos_start_server(NULL);
-    g_fotos_pid = fotos_worker;
-    if (fotos_worker > 0) log_msg("[m11] Leica FOTOS HTTP :80 worker started (192.168.0.1 lazy bind)\n");
-
     X11Conn x;
     int ok = 0;
     for (int tries = 0; tries < 60; tries++) {
         if (x11_connect(&x) == 0) { ok = 1; break; }
         msleep(500);
     }
-    if (!ok) {
-        if (g_fotos_pid > 0) sc2(SYS_KILL, g_fotos_pid, 15);
-        log_msg("[m11] x11_connect failed\n");
-        sc1(SYS_EXIT, 1);
-    }
+    if (!ok) { log_msg("[m11] x11_connect failed\n"); sc1(SYS_EXIT, 1); }
     active_xfd = x.fd;
-    g_shm_ptr_global = x.shm_ptr;
     log_hex("[m11] x11 ok wid=", x.wid);
 
     CamState st = {
@@ -5556,6 +5539,10 @@ void arm_main(void) {
     };
     read_cam_state(&st, 1, 1);
     sync_miso_memory(&st);
+    lens_presets_load();
+    film_cfg_load();
+    roll_cfg_load();
+    film_custom_looks_load();
     fotos_write_cam_meta(&st);
     log_hex("[m11] pref_ss=", (uint32_t)st.ss_val);
     log_hex("[m11] pref_fno=", (uint32_t)st.fno_val);
@@ -5715,34 +5702,15 @@ void arm_main(void) {
     uint32_t gps_due = started + 1000;
     uint32_t esp_sleep_toast_until = 0;
     uint32_t gps_search_pulse_until = 0;
-    int poweroff_yielding = 0;
-    uint32_t poweroff_yield_until = 0;
     gps_poll_file();
     while (1) {
         uint32_t now = monotonic_ms();
         uint32_t slept = suspend_offset(now);
         if ((int32_t)(slept - last_suspend) > 1500) {
-            /* Keep resume lightweight (identical to 5f70944): NX2000 CLOCK_BOOTTIME steps ~2s periodically
-             * during normal operation, so NEVER spam X11 raise/blit/EVIOCGRAB here! */
             log_msg("[m11] resumed; refreshing existing window\n");
-            if (!poweroff_yielding) refresh_at = now;
+            refresh_at = now;
         }
         last_suspend = slept;
-        if (poweroff_yielding && (int32_t)(now - poweroff_yield_until) >= 0) {
-            log_msg("[m11] power yield ended; restoring overlay & FOTOS\n");
-            poweroff_yielding = 0;
-            poweroff_yield_until = 0;
-            fotos_set_pause(0);
-            if (view_mode == VIEW_FULL) {
-                enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
-            } else if (view_mode == VIEW_LIVEVIEW) {
-                enter_liveview(&x, &view_mode, &st);
-            } else {
-                x11_map(&x, x.wid);
-                x11_blit_pill(&x);
-            }
-            refresh_at = now + 1500;
-        }
         /* Continuous top-lock + hardware CopyArea repaint during S1/S2 shot window so moving LiveView NEVER peeks through VIEW_FULL */
         if (post_shot_guard_until) {
             if ((int32_t)(now - post_shot_guard_until) >= 0) {
@@ -5880,7 +5848,7 @@ void arm_main(void) {
             }
         }
         int capture_busy = shutter_held || shot_worker > 0 || (int32_t)(now - capture_quiet_until) < 0;
-        if (!poweroff_yielding && !capture_busy && exif_stamp_due && !exif_worker && (int32_t)(now - exif_stamp_due) >= 0) {
+        if (!capture_busy && exif_stamp_due && !exif_worker && (int32_t)(now - exif_stamp_due) >= 0) {
             exif_stamp_due = 0;
 #ifndef HOST_PREVIEW
             exif_worker = start_exif_stamp(x.fd, &exif_fd);
@@ -5986,7 +5954,7 @@ void arm_main(void) {
                 x11_blit_full(&x);
             }
         }
-        if (!poweroff_yielding && !ui_anim_busy && (int32_t)(now - gps_due) >= 0) {
+        if (!ui_anim_busy && (int32_t)(now - gps_due) >= 0) {
             gps_due = now + 1500;
             if (film_custom_looks_poll_reload() && view_mode == VIEW_FULL && page == PAGE_FILM) {
                 render_film_screen(&st);
@@ -6041,7 +6009,7 @@ void arm_main(void) {
                 }
             }
         }
-        if (!poweroff_yielding && !ui_anim_busy && (int32_t)(now - refresh_at) >= 0) {
+        if (!ui_anim_busy && (int32_t)(now - refresh_at) >= 0) {
             refresh_at = now + 10000;
             for (int k = 1; k < nfds; k++) {
                 if (pfds[k].fd >= 0) continue;
@@ -6217,29 +6185,6 @@ void arm_main(void) {
                 while (sc3(SYS_READ, pfds[k].fd, (long)&iev, 16) == 16) {
                     if (iev.type != 1u) continue;
                     uint16_t code = iev.code;
-                    if (ev_role_code[k] == INPUT_CAMERA_KEYS && code == 116 && iev.value == 1) {
-                        /* Physical POWER button: immediately unmap overlay, release EVIOCGRAB, and pause
-                         * fotos_worker so Samsung's shutdown logo displays unobstructed and snapshot/poweroff
-                         * completes cleanly without any X11/evdev/socket contention! */
-                        if (!poweroff_yielding) {
-                            log_msg("[m11] KEY_POWER -> yielding overlay/grab/http for clean shutdown\n");
-                            poweroff_yielding = 1;
-                            poweroff_yield_until = now + 4500u;
-                            post_shot_guard_until = 0;
-                            post_shot_next_raise = 0;
-                            fotos_set_pause(1);
-                            stop_ev_input(&parameter_worker, &pending_fields, &ev_worker_active);
-                            flush_menu_writes(&menu_writes, 1, st.mode_val);
-                            x11_grab_home_keys(&x, 0);
-                            x11_unmap(&x, x.wid);
-                            x11_unmap(&x, x.wid_top);
-                            x11_unmap_lv_bot(&x);
-                        } else if ((int32_t)(poweroff_yield_until - (now + 700u)) > 0) {
-                            /* Second KEY_POWER during yield (wake-up press): restore UI promptly after Samsung wake */
-                            poweroff_yield_until = now + 700u;
-                        }
-                        continue;
-                    }
                     if (ev_role_code[k] == INPUT_CAMERA_KEYS && (code == 177 || code == 178) && iev.value == 1) {
                         jog_dir += (code == 177) ? 1 : -1;
                         continue;
@@ -6426,7 +6371,7 @@ void arm_main(void) {
             }
             uint8_t etype = ev[0] & 0x7Fu;
             if (etype == 15) { /* VisibilityNotify: immediately re-raise + repaint x.wid if di-camera-app flashes over VIEW_FULL */
-                if (!poweroff_yielding && view_mode == VIEW_FULL && ev[8] != 0) {
+                if (view_mode == VIEW_FULL && ev[8] != 0) {
                     x11_raise(&x, x.wid);
                     x11_present_region(&x, 0, PW | (PH << 16));
                 }
@@ -7789,13 +7734,11 @@ void arm_main(void) {
                                 stop_ev_input(&parameter_worker, &pending_fields, &ev_worker_active);
                                 enter_pill_for_native(&x, &view_mode, "menu");
                             } else if (menu_page == 2 && r == 5) {
-                                fotos_set_pause(1);
                                 x11_grab_home_keys(&x, 0);
                                 x11_unmap(&x, x.wid);
                                 x11_unmap(&x, x.wid_top);
                                 x11_unmap_lv_bot(&x);
                                 sc1(SYS_CLOSE, x.fd);
-                                if (g_fotos_pid > 0) sc2(SYS_KILL, g_fotos_pid, 15);
                                 flush_menu_writes(&menu_writes, 1, st.mode_val);
                                 stop_ev_input(&parameter_worker, &pending_fields, &ev_worker_active);
                                 send_st_key("click", "pwoff", NULL);
@@ -7868,11 +7811,10 @@ void arm_main(void) {
     }
 
     stop_ev_input(&parameter_worker, &pending_fields, &ev_worker_active);
-    if (fotos_worker > 0) sc2(SYS_KILL, fotos_worker, 15);
     if (state_fd >= 0) sc1(SYS_CLOSE, state_fd);
     for (int k = 1; k < nfds; k++) sc1(SYS_CLOSE, pfds[k].fd);
     sc1(SYS_CLOSE, x.fd);
-    sc1(SYS_EXIT, poweroff_yielding ? 0 : 75); /* Clean exit on poweroff; restart otherwise. */
+    sc1(SYS_EXIT, 75); /* Restart with fresh X resources and input devices. */
 }
 
 #ifndef HOST_PREVIEW

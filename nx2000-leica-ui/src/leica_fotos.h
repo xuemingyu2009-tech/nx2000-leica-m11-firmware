@@ -22,8 +22,6 @@
 #define FOTOS_CAM_PATH       "/tmp/m11_fotos_cam"
 #define FOTOS_GATE_PATH      "/tmp/m11_fotos_gate"
 #define FOTOS_FILM_SKIP_PATH "/tmp/m11_film_skip.txt"
-#define FOTOS_PAUSE_PATH     "/tmp/m11_fotos_pause"
-#define FOTOS_WIFI_STATE     "/tmp/m11-wifi.state"
 #define FOTOS_MAX_ITEMS      131072
 #define FOTOS_MAX_DIRS       64
 #define FOTOS_MAX_ROLLS      1024
@@ -34,6 +32,14 @@
 #define FOTOS_SZ_MASK        (FOTOS_SZ_CACHE_SZ - 1)
 #define FOTOS_MAX_SKIP       256
 
+#ifdef HOST_PREVIEW
+static const char *g_fotos_dcim_root = "/tmp/m11_fotos_demo/DCIM";
+#else
+static const char *g_fotos_dcim_root = "/mnt/mmc/DCIM";
+#endif
+
+#ifndef FOTOS_SERVER_ONLY
+
 typedef struct {
     int      srv_alive;
     uint32_t tx_count;
@@ -43,31 +49,9 @@ typedef struct {
 
 static FotosStat g_fotos_stat;
 
-#ifdef HOST_PREVIEW
-static const char *g_fotos_dcim_root = "/tmp/m11_fotos_demo/DCIM";
-#else
-static const char *g_fotos_dcim_root = "/mnt/mmc/DCIM";
-#endif
-
 /* ============================================================================
  * 1. Camera-Side Live Telemetry & PAGE_FOTOS QR UI (800x480 Leica M11-P Style)
  * ============================================================================ */
-
-static void fotos_set_pause(int paused) {
-#ifndef HOST_PREVIEW
-    if (paused) {
-        long fd = sc3(SYS_OPEN, (long)FOTOS_PAUSE_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (fd >= 0) {
-            write_all((int)fd, "1\n", 2);
-            sc1(SYS_CLOSE, fd);
-        }
-    } else {
-        sc1(SYS_UNLINK, (long)FOTOS_PAUSE_PATH);
-    }
-#else
-    (void)paused;
-#endif
-}
 
 static void fotos_write_film_gate(int hold_inc, int dev_roll) {
 #ifndef HOST_PREVIEW
@@ -301,6 +285,10 @@ static void render_fotos_screen(const CamState *st) {
     /* Card 3 (Right, x=534..776): Live Server & Transfer Status */
     draw_fotos_status_panel(st);
 }
+
+#endif /* !FOTOS_SERVER_ONLY */
+
+#ifndef FOTOS_UI_ONLY
 
 /* ============================================================================
  * 2. Pure-C Freestanding Leica FOTOS HTTP/1.1 Server (Port 80)
@@ -2083,27 +2071,8 @@ static void fotos_fmt_ipv4(const uint8_t ip[4], char *out, int cap) {
     }
 }
 
-#ifndef HOST_PREVIEW
-static int fotos_file_exists(const char *path) {
-    long fd = sc3(SYS_OPEN, (long)path, O_RDONLY, 0);
-    if (fd >= 0) { sc1(SYS_CLOSE, fd); return 1; }
-    return 0;
-}
-
-static int fotos_wifi_is_ready(void) {
-    long fd = sc3(SYS_OPEN, (long)FOTOS_WIFI_STATE, O_RDONLY, 0);
-    if (fd < 0) return 0;
-    char b[16];
-    long n = sc3(SYS_READ, fd, (long)b, (long)(sizeof(b) - 1));
-    sc1(SYS_CLOSE, fd);
-    if (n < 5) return 0;
-    return (b[0] == 'R' && b[1] == 'E' && b[2] == 'A' && b[3] == 'D' && b[4] == 'Y');
-}
-#endif
-
-static void fotos_server_loop(uint16_t port, long parent_pid) {
+static void fotos_server_loop(uint16_t port) {
 #ifdef HOST_PREVIEW
-    (void)parent_pid;
     int lfd = socket(AF_INET, SOCK_STREAM, 0);
     if (lfd < 0) return;
     int one = 1;
@@ -2133,23 +2102,15 @@ static void fotos_server_loop(uint16_t port, long parent_pid) {
         close(cfd);
     }
 #else
-    /* Snapshot-hibernation & shutdown safe lifecycle:
-     * 1. Wait until wlan.sh finishes bringing up 192.168.0.1 (never interfere with wlan.sh / boot!)
-     * 2. Bind ONLY 192.168.0.1:80 (matching stock httpd -p 192.168.0.1:80; never touch 127.0.0.1:80!)
-     * 3. Poll with 250ms timeout so KEY_POWER pause immediately closes lfd & unmaps 5.8MB arena! */
+    /* Exact BusyBox httpd daemon semantics for NX2000 snapshot-hibernation compatibility:
+     * - Launched standalone from autoexec.sh AFTER wlan.sh brings up 192.168.0.1
+     * - Binds ONLY 192.168.0.1:80 (never touches 127.0.0.1:80)
+     * - When idle (g_f_arena == NULL), sleeps silently in blocking accept() (ZERO timers/wakeups, ~300KB RAM)
+     * - When phone browses /api/photos, frees 5.8MB arena after 45s idle and returns to silent accept()! */
     for (;;) {
-        if (parent_pid > 0 && sc0(SYS_GETPPID) != parent_pid) {
-            fotos_release_arena();
-            return;
-        }
-        if (fotos_file_exists(FOTOS_PAUSE_PATH) || !fotos_wifi_is_ready()) {
-            fotos_release_arena();
-            msleep(400);
-            continue;
-        }
         struct { uint16_t family; uint16_t port; uint32_t addr; uint8_t pad[8]; } sa;
         long lfd = sc3(SYS_SOCKET, 2 /* AF_INET */, SOCK_STREAM, 0);
-        if (lfd < 0) { msleep(500); continue; }
+        if (lfd < 0) { msleep(1000); continue; }
         int one = 1;
         {
             register long r7 __asm__("r7") = 294;
@@ -2163,51 +2124,42 @@ static void fotos_server_loop(uint16_t port, long parent_pid) {
         memset(&sa, 0, sizeof(sa));
         sa.family = 2; /* AF_INET */
         sa.port = (uint16_t)(((port & 0xFFu) << 8) | (port >> 8));
-        sa.addr = 0x0100A8C0u; /* 192.168.0.1 in network byte order (never hijack 127.0.0.1:80!) */
+        sa.addr = 0x0100A8C0u; /* 192.168.0.1 in network byte order */
         if (sc3(SYS_BIND, lfd, (long)&sa, 16) != 0 || sc2(SYS_LISTEN, lfd, 16) != 0) {
             sc1(SYS_CLOSE, lfd);
-            msleep(1200);
+            msleep(2000);
             continue;
         }
         fotos_save_stat_file();
-        uint32_t last_req_ms = monotonic_ms();
-        /* Keep boot 100% idle on /mnt/mmc; DCIM scan & arena allocation happen lazily on first /api/photos request */
         for (;;) {
-            while (sc4(SYS_WAIT4, -1, 0, 1 /* WNOHANG */, 0) > 0) {}
-            if (parent_pid > 0 && sc0(SYS_GETPPID) != parent_pid) {
-                sc1(SYS_CLOSE, lfd);
-                fotos_release_arena();
-                return;
-            }
-            if (fotos_file_exists(FOTOS_PAUSE_PATH)) {
-                sc1(SYS_CLOSE, lfd);
-                fotos_release_arena();
-                break;
-            }
-            struct { int fd; short events; short revents; } lp = { (int)lfd, POLLIN, 0 };
-            long pr = sc3(SYS_POLL, (long)&lp, 1, 250);
-            if (pr < 0) {
-                if (pr == -4) continue;
-                sc1(SYS_CLOSE, lfd);
-                break;
-            }
-            if (pr == 0) {
-                /* Release 5.8MB arena after 60s of HTTP inactivity so hibernation snapshots stay lean */
-                if (g_f_arena && (uint32_t)(monotonic_ms() - last_req_ms) > 60000u) {
+            if (g_f_arena) {
+                /* Wait up to 45s for next phone request, then munmap 5.8MB arena so snapshots stay tiny */
+                struct { int fd; short events; short revents; } lp = { (int)lfd, POLLIN, 0 };
+                long pr = sc3(SYS_POLL, (long)&lp, 1, 45000);
+                if (pr == 0) {
                     fotos_release_arena();
+                    continue;
                 }
-                continue;
+                if (pr < 0) {
+                    if (pr == -4) continue;
+                    sc1(SYS_CLOSE, lfd);
+                    break;
+                }
+                if (lp.revents & (8 | 16 | 32)) {
+                    sc1(SYS_CLOSE, lfd);
+                    break;
+                }
+                if (!(lp.revents & POLLIN)) continue;
             }
-            if (lp.revents & (8 | 16 | 32)) {
-                sc1(SYS_CLOSE, lfd);
-                break;
-            }
-            if (!(lp.revents & POLLIN)) continue;
             uint8_t ca[16];
             uint32_t clen = 16;
             long cfd = sc3(SYS_ACCEPT, lfd, (long)ca, (long)&clen);
-            if (cfd < 0) { msleep(20); continue; }
-            last_req_ms = monotonic_ms();
+            if (cfd < 0) {
+                if (cfd == -4 || cfd == -11) continue; /* EINTR / EAGAIN */
+                sc1(SYS_CLOSE, lfd);
+                msleep(500);
+                break;
+            }
             struct { long sec, usec; } rtv = { 4, 0 }, stv = { 20, 0 };
             {
                 register long r7 __asm__("r7") = 294;
@@ -2236,31 +2188,6 @@ static void fotos_server_loop(uint16_t port, long parent_pid) {
 #endif
 }
 
-static long fotos_start_server(const CamState *st) {
-#ifdef HOST_PREVIEW
-    (void)st;
-    return 0;
-#else
-    if (st) fotos_write_cam_meta(st);
-    long parent_pid = sc0(SYS_GETPID);
-    long pid = sc0(SYS_FORK);
-    if (pid == 0) {
-        /* Auto-terminate with parent so fotos_worker can NEVER survive restarts/power-off or leak fds */
-        sc2(SYS_PRCTL, 1 /* PR_SET_PDEATHSIG */, 15 /* SIGTERM */);
-        if (sc0(SYS_GETPPID) != parent_pid) sc1(SYS_EXIT, 0);
-        long dn = sc3(SYS_OPEN, (long)"/dev/null", O_RDWR, 0);
-        if (dn >= 0) {
-            sc2(SYS_DUP2, dn, 0);
-            sc2(SYS_DUP2, dn, 1);
-            sc2(SYS_DUP2, dn, 2);
-            if (dn > 2) sc1(SYS_CLOSE, dn);
-        }
-        sc3(SYS_SETPRIORITY, 0, 0, 10); /* Always yield CPU to camera UI & shutter */
-        fotos_server_loop(80u, parent_pid);
-        sc1(SYS_EXIT, 0);
-    }
-    return pid;
-#endif
-}
+#endif /* !FOTOS_UI_ONLY */
 
 #endif

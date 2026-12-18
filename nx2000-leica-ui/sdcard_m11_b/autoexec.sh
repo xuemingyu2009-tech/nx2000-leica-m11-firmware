@@ -17,6 +17,13 @@ date >> "$LOG" 2>&1
 wifi_log=/tmp/m11-wifi.log
 wifi_state=/tmp/m11-wifi.state
 card_log=/mnt/mmc/M11-WIFI.TXT
+# Stage standalone Leica FOTOS HTTP daemon to /tmp BEFORE backgrounding so /mnt/mmc stays 100% unpinned!
+FOTOSD_SD="/mnt/mmc/leica_fotosd"
+FOTOSD_TMP="/tmp/leica_fotosd"
+if [ -f "$FOTOSD_SD" ]; then
+    cp "$FOTOSD_SD" "$FOTOSD_TMP" 2>>"$LOG"
+    chmod 755 "$FOTOSD_TMP" 2>>"$LOG"
+fi
 printf '%s\n' 'STARTING' > "$wifi_state"
 printf '%s\n' '[wifi] starting NX2000-ESP32 hotspot' > "$wifi_log"
 cp "$wifi_log" "$card_log"
@@ -80,8 +87,13 @@ EOF
     fi
     printf '%s\n' '192.168.0.1:23 stream tcp nowait root telnet telnetd -i -l /bin/bash' \
         > /tmp/nx2000-multinx.inetd
-    echo "[wifi] starting MultiNX Telnet (:23); Leica FOTOS HTTP (:80) served by leica_m11"
+    echo "[wifi] starting MultiNX Telnet (:23) + standalone Leica FOTOS HTTP (:80)"
     inetd /tmp/nx2000-multinx.inetd
+    if [ -x "$FOTOSD_TMP" ]; then
+        "$FOTOSD_TMP"
+    else
+        httpd -p 192.168.0.1:80 -h /mnt/mmc
+    fi
 ) </dev/null >> "$wifi_log" 2>&1 &
 
 # Mount clean LiveView .edj + clean nx_style.edj (transparent button_circle for invisible [MF+] hitbox)
@@ -173,18 +185,14 @@ if [ -f "$BIN_SD" ]; then
             "$BIN_TMP" &
             app_pid=$!
             (
-                sleep 4
-                [ ! -f /tmp/m11_fotos_pause ] && \
-                    tail -c 8192 /tmp/m11-app.log /tmp/m11-wifi.log > /mnt/mmc/M11-START.TXT
+                sleep 8
+                tail -c 8192 /tmp/m11-app.log /tmp/m11-wifi.log > /mnt/mmc/M11-START.TXT
             ) </dev/null >/dev/null 2>&1 &
             wait "$app_pid"
             rc=$?
             echo "[boot] overlay exited rc=$rc"
-            # Never touch /mnt/mmc or relaunch during clean exit / SIGTERM / KEY_POWER shutdown!
-            if [ "$rc" -eq 0 ] || [ "$rc" -eq 143 ] || [ "$rc" -eq 137 ] || [ -f /tmp/m11_fotos_pause ]; then
-                break
-            fi
             tail -c 8192 /tmp/m11-app.log /tmp/m11-wifi.log > /mnt/mmc/M11-START.TXT
+            [ "$rc" -eq 0 ] && break
             sleep 3
         done
     ) </dev/null >/tmp/m11-app.log 2>&1 &
