@@ -347,6 +347,7 @@ input{user-select:text;-webkit-user-select:text}
       <span class="gal-cnt" id="homeCnt"></span>
     </div>
     <div id="homeGrid" class="grid3"></div>
+    <div id="homeMore" class="empty-box" style="display:none;padding:20px 16px;font-size:12.5px"></div>
     <div id="homeEmpty" class="empty-box" style="display:none">
       暂无照片<br>连接 Wi-Fi <b>NX2000-ESP32</b> 并打开 <b>http://192.168.0.1</b> 即可自动同步相机照片。
     </div>
@@ -416,6 +417,7 @@ input{user-select:text;-webkit-user-select:text}
       </div>
 
       <div id="sdGrid" class="grid3"></div>
+      <div id="sdMore" class="empty-box" style="display:none;padding:20px 16px;font-size:12.5px"></div>
       <div id="sdEmpty" class="empty-box" style="display:none">
         相机未连接或 SD 卡暂无照片<br>请连接 Wi-Fi <b>NX2000-ESP32</b>（密码 <b>NxEsp32-783264</b>）。
       </div>
@@ -779,6 +781,10 @@ const S = {
   pollTimer: null,
   info: {camera:'LEICA M11',ssid:'NX2000-ESP32',lens:'Summilux-M 1:1.4/28 ASPH.',film:'Standard',battery:92,installed_looks:0},
   cameraPhotos: [],
+  cameraTotal: 0,
+  hasMore: false,
+  nextOffset: 0,
+  loadingMore: false,
   localPhotos: [],
   slots: [],
   favs: new Set(JSON.parse(localStorage.getItem('leica_favs') || '[]')),
@@ -956,6 +962,8 @@ function startAutoConnectLoop(){
   }, 5000);
 }
 
+const PAGE_SIZE = 240;
+
 async function pollCamera(manual){
   if(manual) S.manualDisconnect = false;
   if(S.polling) return;
@@ -973,10 +981,13 @@ async function pollCamera(manual){
 
     if(wasOff || !S.initializedPoll || manual){
       const [ph, lk] = await Promise.all([
-        fetchJSON('/api/photos', 15000),
+        fetchJSON('/api/photos?offset=0&limit=' + PAGE_SIZE, 15000),
         fetchJSON('/api/looks', 5000).catch(()=>({slots:[]}))
       ]);
       S.cameraPhotos = ph.photos || [];
+      S.cameraTotal = ph.total || S.cameraPhotos.length;
+      S.hasMore = !!ph.has_more;
+      S.nextOffset = (ph.next_offset != null) ? ph.next_offset : S.cameraPhotos.length;
       S.slots = lk.slots || [];
       if(!S.initializedPoll){
         S.initializedPoll = true;
@@ -985,14 +996,17 @@ async function pollCamera(manual){
       }else{
         checkNewPhotos(S.cameraPhotos);
       }
-      if(manual) toast('已连接 · SD 卡共 ' + S.cameraPhotos.length + ' 张照片');
-      else if(wasOff && S.hadConnectFail) toast('已自动连接 LEICA M11');
+      if(manual) toast('已连接 · SD 卡共 ' + S.cameraTotal + ' 张照片');
+      else if(wasOff && S.hadConnectFail) toast('已自动连接 LEICA M11 · 共 ' + S.cameraTotal + ' 张');
     }else{
-      const q = S.lastLatestID ? ('?since=' + encodeURIComponent(S.lastLatestID)) : '';
+      const q = S.lastLatestID ? ('?since=' + encodeURIComponent(S.lastLatestID)) : ('?offset=0&limit=' + PAGE_SIZE);
       const inc = await fetchJSON('/api/photos' + q, 4500);
+      if(inc.total) S.cameraTotal = Math.max(inc.total, S.cameraPhotos.length);
       const fresh = (inc.photos || []).filter(p => !S.cameraPhotos.some(e => e.id === p.id));
       if(fresh.length){
         S.cameraPhotos = fresh.concat(S.cameraPhotos);
+        S.nextOffset += fresh.length;
+        S.cameraTotal = Math.max(S.cameraTotal, S.cameraPhotos.length);
         S.lastLatestID = S.cameraPhotos[0].id;
         checkNewPhotos(fresh);
       }
@@ -1010,6 +1024,41 @@ async function pollCamera(manual){
     S.connecting = false;
     renderHeaderStates();
   }
+}
+
+async function loadMoreCameraPhotos(){
+  if(!S.connected || !S.hasMore || S.loadingMore) return;
+  S.loadingMore = true;
+  renderMoreBadges();
+  try{
+    const ph = await fetchJSON('/api/photos?offset=' + S.nextOffset + '&limit=' + PAGE_SIZE, 15000);
+    if(ph.total) S.cameraTotal = Math.max(ph.total, S.cameraPhotos.length);
+    const seen = new Set(S.cameraPhotos.map(x=>x.id));
+    const list = ph.photos || [];
+    const fresh = list.filter(p=>!seen.has(p.id));
+    if(fresh.length){
+      S.cameraPhotos = S.cameraPhotos.concat(fresh);
+      fresh.forEach(p=>S.knownIDs.add(p.id));
+    }
+    S.nextOffset = (ph.next_offset != null) ? ph.next_offset : (S.nextOffset + list.length);
+    S.hasMore = !!ph.has_more && list.length > 0;
+    renderGrids();
+  }catch(e){
+  }finally{
+    S.loadingMore = false;
+    renderMoreBadges();
+  }
+}
+
+function renderMoreBadges(){
+  const total = Math.max(S.cameraPhotos.length, S.cameraTotal);
+  const txt = S.hasMore ? ('正在加载更多照片（已加载 ' + S.cameraPhotos.length + ' / ' + total + ' 张）...') : '';
+  ['homeMore','sdMore'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.style.display = S.hasMore ? 'block' : 'none';
+    el.textContent = txt;
+  });
 }
 
 function checkNewPhotos(list){
@@ -1129,8 +1178,9 @@ function renderHeaderStates(){
 
 function renderGrids(){
   const homeList = mergedGallery();
+  const totalCnt = Math.max(homeList.length, S.cameraTotal);
   const hg = document.getElementById('homeGrid');
-  document.getElementById('homeCnt').textContent = homeList.length ? (homeList.length + ' 张') : '';
+  document.getElementById('homeCnt').textContent = totalCnt ? (totalCnt + ' 张') : '';
   document.getElementById('homeEmpty').style.display = homeList.length ? 'none' : 'block';
   hg.innerHTML = homeList.map((p,i)=>'<div class="tile" onclick="openDetail(\'home\','+i+')"><img loading="lazy" src="'+thumbURL(p)+'" alt=""></div>').join('');
 
@@ -1143,6 +1193,7 @@ function renderGrids(){
     return '<div class="tile'+(sel?' selected':'')+'" onclick="onSdTileClick('+i+',\''+p.id.replace(/'/g,"\\'")+'\')"><img loading="lazy" src="'+thumbURL(p)+'" alt=""><div class="sel-ring"></div><div class="sel-chk">'+(sel?'✓':'')+'</div></div>';
   }).join('');
   document.getElementById('selCnt').textContent = '已选 ' + S.selectedIDs.size + ' 张';
+  renderMoreBadges();
 }
 
 function renderAll(){
@@ -1823,6 +1874,17 @@ function applyCameraHost(){
       openInfoSheet();
     }
   }, {passive:true});
+
+  /* Infinite-scroll pagination listeners for unlimited SD card galleries */
+  ['#scr-home .scroll', '#scr-transfer .cam-sheet'].forEach(sel=>{
+    const el = document.querySelector(sel);
+    if(!el) return;
+    el.addEventListener('scroll', ()=>{
+      if(S.hasMore && !S.loadingMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 600){
+        loadMoreCameraPhotos();
+      }
+    }, {passive:true});
+  });
 })();
 
 /* ====== BOOT & AUTO-CONNECT EVERY 5 SECONDS ====== */

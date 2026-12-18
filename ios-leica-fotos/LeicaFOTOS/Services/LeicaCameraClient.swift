@@ -57,12 +57,19 @@ final class LeicaCameraClient {
         return try JSONDecoder().decode(CameraInfo.self, from: data)
     }
 
-    func fetchPhotos(since lastID: String? = nil) async throws -> CameraPhotosResponse {
-        var path = "/api/photos"
+    func fetchPhotos(since lastID: String? = nil, offset: Int? = nil, limit: Int? = nil) async throws -> CameraPhotosResponse {
+        var params: [String] = []
         if let sid = lastID, !sid.isEmpty,
            let q = sid.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
-            path += "?since=\(q)"
+            params.append("since=\(q)")
         }
+        if let off = offset {
+            params.append("offset=\(off)")
+        }
+        if let lim = limit {
+            params.append("limit=\(lim)")
+        }
+        let path = params.isEmpty ? "/api/photos" : "/api/photos?" + params.joined(separator: "&")
         let (data, resp) = try await session.data(from: try makeURL(path))
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(CameraPhotosResponse.self, from: data)

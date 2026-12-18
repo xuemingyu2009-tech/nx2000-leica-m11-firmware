@@ -18,6 +18,10 @@ struct CameraInfo: Codable, Equatable {
 // MARK: - Camera Photo Listing (/api/photos)
 struct CameraPhotosResponse: Codable {
     var total: Int?
+    var offset: Int?
+    var limit: Int?
+    var has_more: Bool?
+    var next_offset: Int?
     var photos: [CameraPhoto]
     var rolls: [FilmRollSummary]
 }

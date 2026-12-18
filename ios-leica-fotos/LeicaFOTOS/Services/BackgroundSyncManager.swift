@@ -29,6 +29,9 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
     @Published var manualDisconnect: Bool = false
     @Published var cameraInfo: CameraInfo = CameraInfo()
     @Published var cameraPhotos: [CameraPhoto] = []
+    @Published var cameraTotalCount: Int = 0
+    @Published var hasMoreCameraPhotos: Bool = false
+    @Published var isLoadingMorePhotos: Bool = false
     @Published var cameraRolls: [FilmRollSummary] = []
     @Published var cameraLooks: [CameraLookSlot] = []
     @Published var localPhotos: [LocalPhoto] = []
@@ -62,8 +65,10 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
     private var isInitializedPoll = false
     private var isPolling = false
     private var hadDisconnect = false
+    private var nextCameraOffset: Int = 0
 
     static let autoConnectInterval: TimeInterval = 5.0
+    static let pageSize: Int = 240
 
     var connectionStatusText: String {
         if isConnected { return "已连接" }
@@ -251,13 +256,16 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
         }
         do {
             async let infoReq = client.fetchInfo()
-            async let photosReq = client.fetchPhotos()
+            async let photosReq = client.fetchPhotos(offset: 0, limit: Self.pageSize)
             async let looksReq = client.fetchCameraLooks()
 
             let (info, photosResp, looks) = try await (infoReq, photosReq, looksReq)
             let wasOffline = !isConnected
             self.cameraInfo = info
             self.cameraPhotos = photosResp.photos
+            self.cameraTotalCount = photosResp.total ?? photosResp.photos.count
+            self.hasMoreCameraPhotos = photosResp.has_more ?? false
+            self.nextCameraOffset = photosResp.next_offset ?? photosResp.photos.count
             self.cameraRolls = photosResp.rolls
             self.cameraLooks = looks
             self.isConnected = true
@@ -279,9 +287,9 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
                 checkAndEnqueueNewShots(photosResp.photos)
             }
             if manual {
-                showToast("已同步相机 · \(photosResp.photos.count) 张照片")
+                showToast("已同步相机 · 共 \(self.cameraTotalCount) 张照片")
             } else if wasOffline && hadDisconnect {
-                showToast("已自动连接 LEICA M11")
+                showToast("已自动连接 LEICA M11 · 共 \(self.cameraTotalCount) 张")
             }
             hadDisconnect = false
         } catch {
@@ -308,13 +316,18 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
 
             // Ultra-lightweight incremental check: only fetches shots newer than lastKnownLatestID
             let inc = try await client.fetchPhotos(since: lastKnownLatestID)
+            if let tot = inc.total, tot > 0 {
+                cameraTotalCount = max(tot, cameraPhotos.count)
+            }
             if !inc.photos.isEmpty {
-                // Prepend newly captured shots to live SD listing
+                // Prepend newly captured shots to live SD listing and advance nextCameraOffset
                 let existingSet = Set(cameraPhotos.map { $0.id })
                 let brandNew = inc.photos.filter { !existingSet.contains($0.id) }
                 if !brandNew.isEmpty {
                     cameraPhotos.insert(contentsOf: brandNew, at: 0)
-                    cameraRolls = inc.rolls
+                    nextCameraOffset += brandNew.count
+                    cameraTotalCount = max(cameraTotalCount, cameraPhotos.count)
+                    if !inc.rolls.isEmpty { cameraRolls = inc.rolls }
                     lastKnownLatestID = cameraPhotos.first?.id
                     checkAndEnqueueNewShots(brandNew)
                 }
@@ -322,6 +335,27 @@ final class BackgroundSyncManager: NSObject, ObservableObject {
         } catch {
             self.isConnected = false
             self.hadDisconnect = true
+        }
+    }
+
+    /// Loads the next page of camera photos seamlessly as the user scrolls down (supports unlimited SD capacity).
+    func loadMoreCameraPhotos() async {
+        guard isConnected, hasMoreCameraPhotos, !isLoadingMorePhotos else { return }
+        isLoadingMorePhotos = true
+        defer { isLoadingMorePhotos = false }
+        do {
+            let page = try await client.fetchPhotos(offset: nextCameraOffset, limit: Self.pageSize)
+            if let tot = page.total { cameraTotalCount = max(tot, cameraPhotos.count) }
+            let existing = Set(cameraPhotos.map { $0.id })
+            let fresh = page.photos.filter { !existing.contains($0.id) }
+            if !fresh.isEmpty {
+                cameraPhotos.append(contentsOf: fresh)
+                for p in fresh { knownRemoteIDs.insert(p.id) }
+            }
+            nextCameraOffset = page.next_offset ?? (nextCameraOffset + page.photos.count)
+            hasMoreCameraPhotos = (page.has_more ?? false) && !page.photos.isEmpty
+        } catch {
+            // Silently ignore transient error; next scroll will retry
         }
     }
 

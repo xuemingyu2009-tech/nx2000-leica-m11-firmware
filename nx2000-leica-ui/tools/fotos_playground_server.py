@@ -268,24 +268,39 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/photos":
             since = (qs.get("since") or [""])[0]
-            out = []
-            for p in STATE.photos:
-                if since and p["id"] == since:
-                    break
-                out.append(p)
+            offset = int((qs.get("offset") or ["0"])[0] or "0")
+            limit = int((qs.get("limit") or ["240"])[0] or "240")
+            if since:
+                out = []
+                for p in STATE.photos:
+                    if p["id"] == since:
+                        break
+                    out.append(p)
+                has_more = False
+                next_off = len(out)
+                offset = 0
+            else:
+                out = STATE.photos[offset : offset + limit]
+                next_off = offset + len(out)
+                has_more = next_off < len(STATE.photos)
+            rolls = [] if offset > 0 else [
+                {
+                    "roll": 18,
+                    "count": sum(1 for p in STATE.photos if p["roll"] == 18),
+                    "film": "Kodak Gold 200",
+                    "date": "2026-12-17",
+                    "lens": "Summilux-M 28mm f/1.4",
+                    "cover": "100MFILM/R018_009.JPG",
+                }
+            ]
             self._send_json({
                 "total": len(STATE.photos),
+                "offset": offset,
+                "limit": limit,
+                "has_more": has_more,
+                "next_offset": next_off,
                 "photos": out,
-                "rolls": [
-                    {
-                        "roll": 18,
-                        "count": sum(1 for p in STATE.photos if p["roll"] == 18),
-                        "film": "Kodak Gold 200",
-                        "date": "2026-12-17",
-                        "lens": "Summilux-M 28mm f/1.4",
-                        "cover": "100MFILM/R018_009.JPG",
-                    }
-                ],
+                "rolls": rolls,
             })
             return
 

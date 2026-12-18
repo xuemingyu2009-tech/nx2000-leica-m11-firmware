@@ -185,15 +185,16 @@ struct GalleryHomeView: View {
                 .padding(.top, 14)
                 .padding(.bottom, 22)
 
-                // "我的图库" Title + Live Count
+                // "我的图库" Title + Live Total Count
                 let displayPhotos = sync.allDisplayPhotos
+                let totalCount = max(displayPhotos.count, sync.cameraTotalCount)
                 HStack(alignment: .firstTextBaseline) {
                     Text("我的图库")
                         .font(.system(size: 27, weight: .light))
                         .foregroundColor(.white)
                     Spacer()
-                    if !displayPhotos.isEmpty {
-                        Text("\(displayPhotos.count) 张")
+                    if totalCount > 0 {
+                        Text("\(totalCount) 张")
                             .font(.system(size: 13, weight: .regular))
                             .foregroundColor(Color(hex: "7E7E84"))
                     }
@@ -201,7 +202,7 @@ struct GalleryHomeView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)
 
-                // Clean Edge-to-Edge 3-Column Square Grid (2pt hairline black spacing)
+                // Clean Edge-to-Edge 3-Column Square Grid (2pt hairline black spacing + infinite scroll pagination)
                 if displayPhotos.isEmpty {
                     VStack(spacing: 10) {
                         Text("暂无照片")
@@ -225,6 +226,25 @@ struct GalleryHomeView: View {
                                     .clipped()
                             }
                             .buttonStyle(.plain)
+                            .onAppear {
+                                if idx >= displayPhotos.count - 30 && sync.hasMoreCameraPhotos {
+                                    Task { await sync.loadMoreCameraPhotos() }
+                                }
+                            }
+                        }
+                    }
+
+                    if sync.hasMoreCameraPhotos || sync.isLoadingMorePhotos {
+                        HStack(spacing: 8) {
+                            ProgressView().tint(.white)
+                            Text("正在加载更多照片（\(displayPhotos.count) / \(totalCount)）")
+                                .font(.system(size: 12.5))
+                                .foregroundColor(Color(hex: "8E8E93"))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 22)
+                        .onAppear {
+                            Task { await sync.loadMoreCameraPhotos() }
                         }
                     }
                 }
@@ -408,8 +428,27 @@ struct CameraTransferSheetView: View {
                         }
                     } else {
                         LazyVGrid(columns: gridColumns, spacing: 2) {
-                            ForEach(sync.cameraPhotos) { item in
+                            ForEach(Array(sync.cameraPhotos.enumerated()), id: \.element.id) { idx, item in
                                 cameraPhotoTile(item)
+                                    .onAppear {
+                                        if idx >= sync.cameraPhotos.count - 30 && sync.hasMoreCameraPhotos {
+                                            Task { await sync.loadMoreCameraPhotos() }
+                                        }
+                                    }
+                            }
+                        }
+
+                        if sync.hasMoreCameraPhotos || sync.isLoadingMorePhotos {
+                            HStack(spacing: 8) {
+                                ProgressView().tint(.white)
+                                Text("正在加载更多照片（\(sync.cameraPhotos.count) / \(max(sync.cameraPhotos.count, sync.cameraTotalCount))）")
+                                    .font(.system(size: 12.5))
+                                    .foregroundColor(Color(hex: "8E8E93"))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 22)
+                            .onAppear {
+                                Task { await sync.loadMoreCameraPhotos() }
                             }
                         }
                     }
