@@ -128,7 +128,7 @@ struct PhotoDetailView: View {
                         if let data = try? Data(contentsOf: sync.localFileURL(for: currentPhoto)) {
                             sync.saveDataToApplePhotos(data)
                         }
-                        sync.showToast("Saved to Photos")
+                        sync.showToast("已保存至系统相册")
                     },
                     onDelete: {
                         sync.deleteLocalPhoto(currentPhoto.id)
@@ -238,15 +238,16 @@ struct LeicaPhotoInfoSheet: View {
 
     private var lookCode: String {
         let f = (photo.film ?? "").lowercased()
-        if f.contains("brass") { return "BRS" }
-        if f.contains("classic") { return "CLS" }
-        if f.contains("contemporary") { return "CNT" }
-        if f.contains("chrome") { return "CHR" }
-        if f.contains("eternal") { return "ETN" }
-        if f.contains("selenium") { return "SEL" }
-        if f.contains("blue") { return "BLE" }
-        if f.contains("sepia") { return "SEP" }
-        if f.contains("gold") { return "GLD" }
+        if f.contains("brass") || f.contains("黄铜") { return "BRS" }
+        if f.contains("classic") || f.contains("经典") { return "CLS" }
+        if f.contains("contemporary") || f.contains("现代") { return "CNT" }
+        if f.contains("chrome") || f.contains("反转") { return "CHR" }
+        if f.contains("eternal") || f.contains("永恒") { return "ETN" }
+        if f.contains("selenium") || f.contains("硒") { return "SEL" }
+        if f.contains("blue") || f.contains("蓝调") { return "BLE" }
+        if f.contains("sepia") || f.contains("棕褐") { return "SEP" }
+        if f.contains("黑白") || f.contains("b&w") { return "BWH" }
+        if f.contains("gold") || f.contains("柯达金") { return "G200" }
         if f.contains("800t") { return "800T" }
         if f.contains("portra") { return "P400" }
         return "STD"
@@ -255,14 +256,14 @@ struct LeicaPhotoInfoSheet: View {
     private var locationDisplayName: String {
         if let c = activeExif.coordinate {
             if abs(c.latitude - 31.13) < 0.4 && abs(c.longitude - 121.44) < 0.4 {
-                return "SHANGHAI, CHINA"
+                return "中国 · 上海"
             }
             if abs(c.latitude - 35.67) < 0.5 && abs(c.longitude - 139.65) < 0.5 {
-                return "TOKYO, JAPAN"
+                return "日本 · 东京"
             }
             return String(format: "%.4f° N, %.4f° E", c.latitude, c.longitude)
         }
-        return "SHANGHAI, CHINA"
+        return "中国 · 上海"
     }
 
     private var megapixelsText: String {
@@ -306,12 +307,12 @@ struct LeicaPhotoInfoSheet: View {
                     .foregroundColor(Color(hex: "8E8E93"))
             }
 
-            // 4-Column Exposure Strip: 1.4 F | 1/250 S | 200 ISO | 0 EV (exact 5_照片信息.jpg!)
+            // 4-Column Exposure Strip: 1.4 光圈 F | 1/250 快门 S | 200 ISO | 0 曝光 EV
             HStack(spacing: 0) {
-                telemetryCol(value: cleanAperture, label: "F")
-                telemetryCol(value: cleanShutter, label: "S")
+                telemetryCol(value: cleanAperture, label: "光圈 F")
+                telemetryCol(value: cleanShutter, label: "快门 S")
                 telemetryCol(value: cleanISO, label: "ISO")
-                telemetryCol(value: "0", label: "EV")
+                telemetryCol(value: "0", label: "曝光 EV")
             }
             .padding(.horizontal, 18)
             .padding(.top, 24)
@@ -322,19 +323,20 @@ struct LeicaPhotoInfoSheet: View {
                 .frame(height: 0.7)
                 .padding(.horizontal, 18)
 
-            // LEICA LOOK & CONTENT CREDENTIALS rows (exact 5_照片信息.jpg!)
+            // 徕卡外观 & 内容凭证 rows
             VStack(spacing: 16) {
                 HStack {
-                    Text("LEICA LOOK")
+                    Text("徕卡外观")
                         .font(.system(size: 12.5, weight: .regular))
                         .tracking(0.7)
                         .foregroundColor(Color(hex: "8E8E93"))
                     Spacer()
-                    LeicaStackedLookCode(code: lookCode, size: 9.5, color: .white)
+                    let isFilm = (lookCode == "800T" || lookCode == "P400" || lookCode == "G200")
+                    LeicaStackedLookCode(code: lookCode, prefix: isFilm ? "FILM" : "LEICA", size: 9.5, color: .white)
                 }
 
                 HStack {
-                    Text("CONTENT CREDENTIALS")
+                    Text("内容凭证")
                         .font(.system(size: 12.5, weight: .regular))
                         .tracking(0.7)
                         .foregroundColor(Color(hex: "8E8E93"))
@@ -389,7 +391,7 @@ struct LeicaPhotoInfoSheet: View {
                     if let data = try? Data(contentsOf: sync.localFileURL(for: photo)) {
                         sync.saveDataToApplePhotos(data)
                     }
-                    sync.showToast("Saved to Photos")
+                    sync.showToast("已保存至系统相册")
                 },
                 onDelete: {
                     sync.deleteLocalPhoto(photo.id)

@@ -116,7 +116,7 @@ struct GalleryHomeView: View {
                                             .font(.system(size: 16.5, weight: .semibold))
                                             .tracking(0.4)
                                             .foregroundColor(.white)
-                                        Text(sync.isConnected ? "Connected" : "Not connected")
+                                        Text(sync.isConnected ? "已连接" : "未连接")
                                             .font(.system(size: 13.5, weight: .regular))
                                             .foregroundColor(Color(hex: "7E7E84"))
                                             .lineLimit(1)
@@ -151,7 +151,7 @@ struct GalleryHomeView: View {
                                         .foregroundColor(.white.opacity(0.85))
                                         .frame(width: 48)
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text("AUTO-SYNC")
+                                        Text("自动同步")
                                             .font(.system(size: 15, weight: .semibold))
                                             .foregroundColor(.white)
                                         Text(sync.cameraInfo.ssid)
@@ -184,8 +184,8 @@ struct GalleryHomeView: View {
                 .padding(.top, 14)
                 .padding(.bottom, 22)
 
-                // "Your Gallery" Title (exact 1_图库首页.jpg typography)
-                Text("Your Gallery")
+                // "我的图库" Title (exact 1_图库首页.jpg typography)
+                Text("我的图库")
                     .font(.system(size: 27, weight: .light))
                     .foregroundColor(.white)
                     .padding(.horizontal, 16)
@@ -194,10 +194,10 @@ struct GalleryHomeView: View {
                 // Clean Edge-to-Edge 3-Column Square Grid (2pt hairline black spacing)
                 if sync.localPhotos.isEmpty {
                     VStack(spacing: 10) {
-                        Text("No photos yet")
+                        Text("暂无照片")
                             .font(.system(size: 15, weight: .regular))
                             .foregroundColor(Color(hex: "7E7E84"))
-                        Text("Connect to \(sync.cameraInfo.ssid) to sync photos automatically")
+                        Text("连接至 \(sync.cameraInfo.ssid) 即可自动同步相机照片")
                             .font(.system(size: 12.5))
                             .foregroundColor(Color(hex: "58585E"))
                     }
@@ -244,11 +244,11 @@ struct CameraTransferSheetView: View {
                 VStack(spacing: 10) {
                     HStack {
                         let current = min(sync.transferDoneCount + 1, sync.transferTotalCount)
-                        Text("Downloading \(current) of \(sync.transferTotalCount)")
+                        Text("正在下载第 \(current) / \(sync.transferTotalCount) 张")
                             .font(.system(size: 14, weight: .regular))
                             .foregroundColor(Color(hex: "E2E2E6"))
                         Spacer()
-                        Button("Cancel") {
+                        Button("取消") {
                             sync.cancelAllTransfers()
                         }
                         .font(.system(size: 14, weight: .regular))
@@ -288,7 +288,7 @@ struct CameraTransferSheetView: View {
                             }
                         } label: {
                             HStack(spacing: 8) {
-                                Text(sync.isConnected ? "DISCONNECT" : "CONNECT")
+                                Text(sync.isConnected ? "断开连接" : "连接相机")
                                     .font(.system(size: 12.5, weight: .medium))
                                     .tracking(0.8)
                                     .foregroundColor(.white)
@@ -368,7 +368,7 @@ struct CameraTransferSheetView: View {
                                 if !missing.isEmpty {
                                     sync.enqueueBackgroundDownloads(missing)
                                 } else {
-                                    sync.showToast("All photos synced")
+                                    sync.showToast("相机照片已全部同步")
                                 }
                             }
                         } label: {

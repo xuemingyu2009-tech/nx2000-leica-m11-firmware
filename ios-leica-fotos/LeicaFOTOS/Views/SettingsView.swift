@@ -17,7 +17,7 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             // Exact 19_M11-P Top Nav Bar:  <    Camera Settings    X
             ZStack {
-                Text("Camera Settings")
+                Text("相机设置")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(.white)
 
@@ -48,27 +48,27 @@ struct SettingsView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     // Featured top row (exact match to "Leica Content Credentials >" in 19_M11-P)
-                    flatRow(title: "Leica Content Credentials") {
-                        Text("Signed")
+                    flatRow(title: "徕卡内容凭证") {
+                        Text("已签名")
                             .font(.system(size: 15, weight: .regular))
                             .foregroundColor(Color(hex: "8E8E93"))
                     }
                     .padding(.top, 1)
 
-                    // Section 1: BACKGROUND AUTO-SYNC
-                    sectionTitle("BACKGROUND AUTO-SYNC")
+                    // Section 1: 后台静默传输
+                    sectionTitle("后台静默传输")
 
-                    flatToggleRow(title: "Silent Auto-Download", isOn: $sync.autoSilentDownload)
+                    flatToggleRow(title: "静默自动下载", isOn: $sync.autoSilentDownload)
                     rowDivider
-                    flatToggleRow(title: "Save to Apple Photos", isOn: $sync.autoSaveToApplePhotos)
+                    flatToggleRow(title: "自动保存到系统相册", isOn: $sync.autoSaveToApplePhotos)
                     rowDivider
-                    flatRow(title: "Download Scope", action: cycleScope) {
+                    flatRow(title: "下载范围", action: cycleScope) {
                         Text(scopeLabel)
                             .font(.system(size: 15, weight: .regular))
                             .foregroundColor(Color(hex: "8E8E93"))
                     }
                     rowDivider
-                    flatRow(title: "File Format") {
+                    flatRow(title: "文件格式") {
                         // Exact outlined DNG/JPG stacked badge from 19_M11-P!
                         VStack(spacing: 0) {
                             Text("SRW")
@@ -85,63 +85,63 @@ struct SettingsView: View {
                         )
                     }
 
-                    // Section 2: WI-FI CONNECTION (Shared with ESP32 Remote)
-                    sectionTitle("WI-FI CONNECTION")
+                    // Section 2: WI-FI 连接 (Shared with ESP32 Remote)
+                    sectionTitle("WI-FI 连接")
 
-                    flatRow(title: "Camera Wi-Fi SSID") {
+                    flatRow(title: "相机 Wi-Fi 名称") {
                         Text(sync.cameraInfo.ssid)
                             .font(.system(size: 15, weight: .regular))
                             .foregroundColor(Color(hex: "8E8E93"))
                     }
                     rowDivider
-                    flatRow(title: "Hotspot Password", action: {
+                    flatRow(title: "热点密码", action: {
                         UIPasteboard.general.string = "NxEsp32-783264"
                         showCopiedAlert = true
-                        sync.showToast("Wi-Fi password copied")
+                        sync.showToast("已复制 Wi-Fi 密码")
                     }) {
-                        Text(showCopiedAlert ? "Copied" : "NxEsp32-783264")
+                        Text(showCopiedAlert ? "已复制" : "NxEsp32-783264")
                             .font(.system(size: 15, weight: .regular, design: .monospaced))
                             .foregroundColor(Color(hex: "8E8E93"))
                     }
                     rowDivider
-                    flatRow(title: "Camera Address") {
+                    flatRow(title: "相机地址") {
                         Text(hostInput.replacingOccurrences(of: "http://", with: ""))
                             .font(.system(size: 15, weight: .regular, design: .monospaced))
                             .foregroundColor(Color(hex: "8E8E93"))
                     }
                     rowDivider
-                    flatRow(title: "Connection Status", action: {
+                    flatRow(title: "连接状态", action: {
                         sync.cameraHost = hostInput
                         Task { await sync.refreshAll(manual: true) }
                     }) {
-                        Text(sync.isConnected ? "Connected" : "Reconnect")
+                        Text(sync.isConnected ? "已连接" : "重新连接")
                             .font(.system(size: 15, weight: .regular))
                             .foregroundColor(sync.isConnected ? .white : Color(hex: "8E8E93"))
                     }
 
-                    // Section 3: CAMERA
-                    sectionTitle("CAMERA")
+                    // Section 3: 相机信息
+                    sectionTitle("相机信息")
 
-                    flatRow(title: "Camera Body") {
+                    flatRow(title: "机身型号") {
                         Text("LEICA M11-P")
                             .font(.system(size: 15, weight: .regular))
                             .foregroundColor(Color(hex: "8E8E93"))
                     }
                     rowDivider
-                    flatRow(title: "M-Mount Lens") {
+                    flatRow(title: "M 卡口镜头") {
                         Text(sync.cameraInfo.lens)
                             .font(.system(size: 15, weight: .regular))
                             .foregroundColor(Color(hex: "8E8E93"))
                             .lineLimit(1)
                     }
                     rowDivider
-                    flatRow(title: "Installed Leica Looks") {
+                    flatRow(title: "已安装徕卡外观") {
                         Text("\(sync.cameraInfo.installed_looks) / 6")
                             .font(.system(size: 15, weight: .regular))
                             .foregroundColor(Color(hex: "8E8E93"))
                     }
                     rowDivider
-                    flatRow(title: "Battery") {
+                    flatRow(title: "电池电量") {
                         HStack(spacing: 8) {
                             Text("\(sync.cameraInfo.battery)%")
                                 .font(.system(size: 15, weight: .regular))
@@ -150,7 +150,7 @@ struct SettingsView: View {
                         }
                     }
 
-                    Text("Shared Wi-Fi hotspot NX2000-ESP32 keeps your ESP32 shutter dial & GPS active while iOS Background URLSession silently transfers new photos.")
+                    Text("共用热点 NX2000-ESP32 可在保持 ESP32 快门拨盘与 GPS 在线的同时，通过 iOS 后台会话静默同步新拍照片。")
                         .font(.system(size: 12, weight: .regular))
                         .foregroundColor(Color(hex: "7E7E84"))
                         .padding(.horizontal, 16)
@@ -167,11 +167,7 @@ struct SettingsView: View {
     }
 
     private var scopeLabel: String {
-        switch sync.syncScope {
-        case .allNew: return "All New"
-        case .filmOnly: return "Film Rolls"
-        case .cameraOnly: return "Camera JPG"
-        }
+        sync.syncScope.rawValue
     }
 
     private func cycleScope() {

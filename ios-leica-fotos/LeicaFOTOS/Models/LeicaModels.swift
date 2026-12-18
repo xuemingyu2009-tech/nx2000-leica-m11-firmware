@@ -111,16 +111,27 @@ struct CameraLookSlot: Codable, Identifiable, Equatable {
 
 // MARK: - Official Leica Looks & Film Presets (Shared by Camera Installer + GPU Phone Editor)
 enum LookCategory: String, CaseIterable, Identifiable {
-    case color = "COLOR"
-    case monochrome = "MONOCHROME"
-    case film = "FILM"
+    case color = "色彩"
+    case monochrome = "黑白"
+    case film = "胶片"
     var id: String { rawValue }
+
+    var sectionTitle: String {
+        switch self {
+        case .color: return "徕卡色彩风格"
+        case .monochrome: return "徕卡黑白风格"
+        case .film: return "经典胶片模拟"
+        }
+    }
 }
 
 struct LeicaLookPreset: Identifiable, Equatable, Hashable {
     let id: String
     let code: String          // 3-4 char Leica code: BRS, CLS, CNT, SEL, BLU, SEP, ETN, CHR...
-    let name: String
+    let name: String          // Chinese display name
+    let shortName: String     // Concise Chinese label for chips/HUD
+    let cameraName: String    // ASCII name for NX2000 bitmap font (M11-LOOKS.CFG)
+    let cameraDesc: String    // ASCII desc for NX2000 bitmap font (M11-LOOKS.CFG)
     let subtitle: String
     let description: String
     let category: LookCategory
@@ -142,85 +153,109 @@ struct LeicaLookPreset: Identifiable, Equatable, Hashable {
 
     static let allPresets: [LeicaLookPreset] = [
         LeicaLookPreset(
-            id: "brs", code: "BRS", name: "Leica Brass", subtitle: "LEICA BRS",
-            description: "Leica Brass 带来温暖的模拟胶片质感，抬升中间调与高光，呈现如黄金时刻般的柔和暖意。",
+            id: "brs", code: "BRS", name: "徕卡黄铜", shortName: "黄铜",
+            cameraName: "Leica Brass", cameraDesc: "Warm golden analog look with glowing highlights.",
+            subtitle: "LEICA BRS",
+            description: "温暖复古的模拟胶片质感，提亮中间调与高光层次，散发宛如黄金时刻般的永恒光彩。",
             category: .color, accentHex: "D49B3A", isMono: false,
             cameraParamsCSV: "80,1080,192,188,180,-95,-20,70,8,6,4,251,246,234,1055,22,-16,10,1000,-6,-16,12,945,0,0,0,0,10,238,255,155,75,12",
             ev: 0.12, contrast: 1.08, saturation: 1.08, warmth: 0.36, tint: -0.04, shadowLift: 0.03, monoTintHex: nil, defaultGrain: 0.15
         ),
         LeicaLookPreset(
-            id: "cls", code: "CLS", name: "Leica Classic", subtitle: "LEICA CLS",
-            description: "Leica Classic 致敬经典电影胶片风格，高反差与微妙的青绿暗部过渡赋予画面深沉耐看的叙事感。",
+            id: "cls", code: "CLS", name: "徕卡经典", shortName: "经典",
+            cameraName: "Leica Classic", cameraDesc: "Analog cinema look with high contrast and green shadows.",
+            subtitle: "LEICA CLS",
+            description: "将模拟电影质感带入数码摄影，画面通透、对比鲜明，并带有微妙的青绿色暗部韵味。",
             category: .color, accentHex: "3E8E68", isMono: false,
             cameraParamsCSV: "-30,960,212,210,204,18,-36,24,4,7,6,248,249,244,990,14,-8,12,1020,8,-8,18,975,0,0,0,0,8,240,255,140,85,14",
             ev: -0.06, contrast: 1.18, saturation: 0.94, warmth: -0.06, tint: -0.22, shadowLift: 0.02, monoTintHex: nil, defaultGrain: 0.18
         ),
         LeicaLookPreset(
-            id: "cnt", code: "CNT", name: "Leica Contemporary", subtitle: "LEICA CNT",
-            description: "Leica Contemporary 追求自然现代审美：通透清亮的暗部、真实准确的色彩与柔和微红肤色。",
+            id: "cnt", code: "CNT", name: "徕卡现代", shortName: "现代",
+            cameraName: "Leica Contemporary", cameraDesc: "Modern natural look with bright shadows and soft red.",
+            subtitle: "LEICA CNT",
+            description: "呈现自然现代的影像美学，暗部明亮柔和、色彩真实，并伴有一抹细腻温润的暖红调。",
             category: .color, accentHex: "C96A58", isMono: false,
             cameraParamsCSV: "110,940,172,174,172,-30,5,15,9,8,8,250,248,246,1025,10,-5,0,995,8,0,10,990,0,0,0,0,6,242,255,145,100,8",
             ev: 0.18, contrast: 0.96, saturation: 0.96, warmth: 0.14, tint: 0.10, shadowLift: 0.05, monoTintHex: nil, defaultGrain: 0.08
         ),
         LeicaLookPreset(
-            id: "chr", code: "CHR", name: "Leica Chrome", subtitle: "LEICA CHR",
-            description: "Leica Chrome 灵感源自 70 年代经典反转片，鲜明饱满的红蓝分离与扎实的深黑层次适合纪实街拍。",
+            id: "chr", code: "CHR", name: "徕卡反转片", shortName: "反转片",
+            cameraName: "Leica Chrome", cameraDesc: "1970s slide film punch with rich crimson and cobalt.",
+            subtitle: "LEICA CHR",
+            description: "灵感源自 1970 年代经典反转片，浓郁的绯红与钴蓝色彩分离搭配扎实暗部，充满画报张力。",
             category: .color, accentHex: "C83B32", isMono: false,
             cameraParamsCSV: "-60,1180,218,214,208,-55,-6,42,4,4,3,250,247,240,1070,12,-22,4,995,-6,-18,8,980,0,0,0,0,6,242,255,120,60,10",
             ev: -0.10, contrast: 1.22, saturation: 1.18, warmth: 0.18, tint: 0.04, shadowLift: 0.01, monoTintHex: nil, defaultGrain: 0.12
         ),
         LeicaLookPreset(
-            id: "etn", code: "ETN", name: "Leica Eternal", subtitle: "LEICA ETN",
-            description: "Leica Eternal 拥有高对比怀旧电影影调，强化红橙暖色与冷冽青灰暗部，画面极具张力。",
+            id: "etn", code: "ETN", name: "徕卡永恒", shortName: "永恒",
+            cameraName: "Leica Eternal", cameraDesc: "Cinematic contrast with warm highlights and slate shadows.",
+            subtitle: "LEICA ETN",
+            description: "高对比电影戏剧张力，暖橙高光与冷灰石板阴影交织，专为建筑光影与街头纪实打造。",
             category: .color, accentHex: "B87A44", isMono: false,
             cameraParamsCSV: "20,1060,206,200,192,-70,-12,50,5,7,10,250,245,236,1045,16,-14,6,1005,12,-10,20,1020,0,0,0,0,12,238,255,130,65,16",
             ev: 0.04, contrast: 1.15, saturation: 1.06, warmth: 0.24, tint: -0.06, shadowLift: 0.02, monoTintHex: nil, defaultGrain: 0.20
         ),
         LeicaLookPreset(
-            id: "sel", code: "SEL", name: "Leica Selenium", subtitle: "LEICA SEL",
-            description: "Leica Selenium 还原传统暗房硒调黑白银盐相纸，细腻柔和反差与微暖棕黑暗部充满博物馆级质感。",
+            id: "sel", code: "SEL", name: "徕卡硒调", shortName: "硒调",
+            cameraName: "Leica Selenium", cameraDesc: "Classic selenium-toned monochrome with soft contrast.",
+            subtitle: "LEICA SEL",
+            description: "呈现细腻优雅的暖棕灰影调与柔和反差，致敬经典暗房硒调黑白银盐印相工艺。",
             category: .monochrome, accentHex: "9A8B78", isMono: true,
             cameraParamsCSV: "20,0,196,196,196,20,20,20,6,5,4,249,246,240,1035,0,0,0,995,0,0,0,940,1,38,50,12,10,238,255,248,236,16",
             ev: 0.04, contrast: 1.10, saturation: 0.0, warmth: 0.0, tint: 0.0, shadowLift: 0.03, monoTintHex: "8B7D6B", defaultGrain: 0.22
         ),
         LeicaLookPreset(
-            id: "blu", code: "BLU", name: "Leica Blue", subtitle: "LEICA BLU",
-            description: "Leica Blue 致敬经典蓝晒印相工艺，以静谧深邃的冷蓝影调赋予建筑与街头独特艺术气息。",
+            id: "blu", code: "BLU", name: "徕卡蓝调", shortName: "蓝调",
+            cameraName: "Leica Blue", cameraDesc: "Cool steel-blue monochrome with crisp highlights.",
+            subtitle: "LEICA BLU",
+            description: "冷峻的钢蓝色单色影调，高光利落清脆，暗部深邃沉静，极具现代冷调黑白氛围。",
             category: .monochrome, accentHex: "4A88D8", isMono: true,
             cameraParamsCSV: "10,0,194,194,200,10,10,-40,4,6,14,244,248,254,900,0,0,0,985,0,0,0,1120,1,34,54,12,10,238,160,205,255,14",
             ev: 0.02, contrast: 1.12, saturation: 0.0, warmth: 0.0, tint: 0.0, shadowLift: 0.02, monoTintHex: "4A75A8", defaultGrain: 0.16
         ),
         LeicaLookPreset(
-            id: "sep", code: "SEP", name: "Leica Sepia", subtitle: "LEICA SEP",
-            description: "Leica Sepia 复古棕褐暗房印相色调，温暖柔和的焦糖棕与奶白高光重现老照片的时空氛围。",
+            id: "sep", code: "SEP", name: "徕卡棕褐调", shortName: "棕褐调",
+            cameraName: "Leica Sepia", cameraDesc: "Archival warm umber monochrome darkroom toning.",
+            subtitle: "LEICA SEP",
+            description: "还原典藏暗房棕褐调色工艺，温润的焦茶中间调搭配柔亮纸基高光，充满年代故事感。",
             category: .monochrome, accentHex: "B28252", isMono: true,
             cameraParamsCSV: "40,0,186,186,184,0,0,0,8,6,4,251,244,230,1080,0,0,0,995,0,0,0,850,1,36,52,12,10,238,255,220,175,18",
             ev: 0.08, contrast: 1.05, saturation: 0.0, warmth: 0.0, tint: 0.0, shadowLift: 0.04, monoTintHex: "A67B51", defaultGrain: 0.24
         ),
         LeicaLookPreset(
-            id: "bwh", code: "BWH", name: "Leica B&W HC", subtitle: "LEICA BWH",
-            description: "Leica M Monochrom 高反差硬调黑白，深邃纯黑暗部与锐利银盐高光，专为决定性瞬间街拍打造。",
+            id: "bwh", code: "BWH", name: "高反差黑白", shortName: "高反差黑白",
+            cameraName: "Leica B&W HC", cameraDesc: "High-contrast M Monochrom blacks and halide grain.",
+            subtitle: "LEICA BWH",
+            description: "徕卡 M Monochrom 高反差黑白风格，极致深邃的碳黑影调与经典卤化银颗粒，尽显街拍锋芒。",
             category: .monochrome, accentHex: "E2E6EC", isMono: true,
             cameraParamsCSV: "0,0,224,224,224,55,55,55,3,3,3,252,252,252,1000,0,0,0,1000,0,0,0,1000,1,42,48,10,12,238,255,255,255,26",
             ev: 0.0, contrast: 1.30, saturation: 0.0, warmth: 0.0, tint: 0.0, shadowLift: 0.0, monoTintHex: nil, defaultGrain: 0.30
         ),
         LeicaLookPreset(
-            id: "g200", code: "G200", name: "Kodak Gold 200", subtitle: "KODAK G200",
-            description: "经典柯达金 200 彩色负片，奶油暖白高光、明快琥珀金调与细腻 200 度银盐颗粒。",
+            id: "g200", code: "G200", name: "柯达金 200", shortName: "柯达金 200",
+            cameraName: "Kodak Gold 200", cameraDesc: "Warm golden daylight highlights and amber midtones.",
+            subtitle: "KODAK G200",
+            description: "捕捉温暖金黄的日光高光与怀旧琥珀色中间调，再现浓郁饱满的经典家用彩色负片氛围。",
             category: .film, accentHex: "E4AE1E", isMono: false,
             cameraParamsCSV: "100,1100,184,180,172,-110,-18,85,9,7,5,251,246,232,1050,24,-14,8,995,-4,-14,16,950,0,0,0,0,8,240,255,150,80,16",
             ev: 0.10, contrast: 1.04, saturation: 1.10, warmth: 0.38, tint: -0.03, shadowLift: 0.04, monoTintHex: nil, defaultGrain: 0.22
         ),
         LeicaLookPreset(
-            id: "p400", code: "P400", name: "Kodak Portra 400", subtitle: "KODAK P400",
-            description: "专业人像负片，柔和奶油暗部、自然透亮肤色与极宽容的高光过渡。",
+            id: "p400", code: "P400", name: "柯达 Portra 400", shortName: "Portra 400",
+            cameraName: "Kodak Portra 400", cameraDesc: "Natural portrait skin tones and pastel highlight roll-off.",
+            subtitle: "KODAK P400",
+            description: "柔和自然的人像肤色表现、细腻粉彩高光过渡与宽容度极佳的精细负片颗粒。",
             category: .film, accentHex: "E69620", isMono: false,
             cameraParamsCSV: "150,880,166,170,162,-65,0,48,8,7,7,250,248,243,1025,18,-8,-8,992,16,0,18,975,0,0,0,0,10,238,255,140,80,14",
             ev: 0.16, contrast: 0.94, saturation: 0.90, warmth: 0.20, tint: 0.02, shadowLift: 0.05, monoTintHex: nil, defaultGrain: 0.18
         ),
         LeicaLookPreset(
-            id: "800t", code: "800T", name: "CineStill 800T", subtitle: "CINE 800T",
-            description: "灯光型电影卷，霓虹青蓝暗部与迷人的夜景赤红高光光晕氛围。",
+            id: "800t", code: "800T", name: "电影卷 800T", shortName: "电影 800T",
+            cameraName: "CineStill 800T", cameraDesc: "Tungsten cinema cool shadows with red halation glow.",
+            subtitle: "CINE 800T",
+            description: "钨丝灯平衡电影胶片风格，冷青暗部搭配迷人霓虹红晕高光，夜拍街景质感拉满。",
             category: .film, accentHex: "E30613", isMono: false,
             cameraParamsCSV: "0,1020,185,185,176,45,-15,-110,5,9,14,248,244,240,970,10,15,10,1000,25,15,35,1065,0,0,0,0,155,220,255,68,8,24",
             ev: 0.0, contrast: 1.06, saturation: 1.04, warmth: -0.35, tint: -0.10, shadowLift: 0.03, monoTintHex: nil, defaultGrain: 0.30

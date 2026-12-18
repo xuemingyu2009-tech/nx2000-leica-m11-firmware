@@ -139,12 +139,13 @@ struct LeicaBatteryBarsIcon: View {
 /// Official stacked two-line Leica Look code ("LEICA\nBRS", matching 5_照片信息 & 7_风格传输)
 struct LeicaStackedLookCode: View {
     var code: String
+    var prefix: String = "LEICA"
     var size: CGFloat = 10
     var color: Color = .white
 
     var body: some View {
         VStack(spacing: -1.5) {
-            Text("LEICA")
+            Text(prefix)
                 .font(.system(size: size, weight: .medium))
                 .tracking(0.5)
             Text(code.uppercased())
@@ -155,7 +156,7 @@ struct LeicaStackedLookCode: View {
     }
 }
 
-/// Official "cr SIGNED" Content Credentials badge (5_照片信息)
+/// Official "cr 已签名" Content Credentials badge (5_照片信息)
 struct LeicaContentCredentialsBadge: View {
     var body: some View {
         HStack(spacing: 5) {
@@ -167,9 +168,9 @@ struct LeicaContentCredentialsBadge: View {
                     .font(.system(size: 7.5, weight: .bold))
                     .foregroundColor(.white)
             }
-            Text("SIGNED")
+            Text("已签名")
                 .font(.system(size: 11, weight: .semibold))
-                .tracking(0.8)
+                .tracking(0.6)
                 .foregroundColor(.white)
         }
         .padding(.horizontal, 8)
@@ -247,7 +248,7 @@ struct LeicaFloatingActionCapsule: View {
             Button(action: onEditLooks) {
                 HStack(spacing: 10) {
                     LeicaLooksIcon(size: 19, color: .white)
-                    Text("Edit")
+                    Text("编辑")
                         .font(.system(size: 16, weight: .regular))
                         .foregroundColor(.white)
                 }

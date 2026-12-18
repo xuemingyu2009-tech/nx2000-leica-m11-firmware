@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -29,7 +29,7 @@
   --safe-b:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-html,body{margin:0;padding:0;width:100%;height:100%;background:#050506;color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+html,body{margin:0;padding:0;width:100%;height:100%;background:#050506;color:var(--txt);font-family:"PingFang SC","Hiragino Sans GB",-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
 button,input{font-family:inherit;color:inherit;outline:none}
 input{user-select:text;-webkit-user-select:text}
 
@@ -166,6 +166,8 @@ input{user-select:text;-webkit-user-select:text}
 #edCanvas{width:100%;height:100%;object-fit:cover;display:block}
 .ed-float-top{position:absolute;top:calc(var(--safe-t) + 10px);left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;z-index:3}
 .ed-done{height:32px;padding:0 14px;border-radius:16px;background:rgba(0,0,0,0.58);border:1px solid rgba(255,255,255,0.24);color:#fff;font-size:13.5px;font-weight:600;cursor:pointer}
+.ed-orig-pill{position:absolute;top:calc(var(--safe-t) + 52px);left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:12px;background:rgba(0,0,0,0.68);border:1px solid rgba(255,255,255,0.28);font-size:12px;letter-spacing:.8px;color:#fff;z-index:4;display:none;pointer-events:none}
+.ed-orig-pill.show{display:block}
 .ed-hud{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:rgba(22,22,24,0.88);border-radius:11px;padding:10px 15px;display:flex;align-items:center;gap:14px;z-index:3;cursor:pointer;white-space:nowrap}
 .ed-hud-t{font-size:13.5px;letter-spacing:.8px}
 .ed-hud-t .w{font-weight:300;color:#b8b8be}
@@ -199,8 +201,8 @@ input{user-select:text;-webkit-user-select:text}
 .lk-card.on .lk-ov{display:flex}
 .lk-lbl{text-align:center;line-height:1.15;color:var(--muted)}
 .lk-card.on .lk-lbl{color:#fff}
-.lk-lbl .a{font-size:10.5px;letter-spacing:.6px}
-.lk-lbl .b{font-size:11px;font-weight:600;letter-spacing:.8px}
+.lk-lbl .a{font-size:9.5px;letter-spacing:.6px}
+.lk-lbl .b{font-size:11px;font-weight:600;letter-spacing:.2px;white-space:nowrap}
 
 /* Simple Color Grading Panel */
 .adj-wrap{display:none;padding:0 16px}
@@ -216,7 +218,7 @@ input{user-select:text;-webkit-user-select:text}
 .adj-t .ic{width:42px;height:42px;border-radius:50%;background:#161618;border:1px solid rgba(255,255,255,0.14);display:flex;align-items:center;justify-content:center;color:var(--muted)}
 .adj-t.mod .ic{color:var(--red)}
 .adj-t.on .ic{border-color:#fff;color:#fff}
-.adj-t .nm{font-size:8.5px;letter-spacing:.5px;color:#7e7e84}
+.adj-t .nm{font-size:10px;letter-spacing:.3px;color:#7e7e84;white-space:nowrap}
 .adj-t.on .nm{color:#fff;font-weight:600}
 
 /* Looks Library & Split-Screen Transfer (7_风格传输 / 24_Selenium) */
@@ -294,14 +296,14 @@ input{user-select:text;-webkit-user-select:text}
 <!-- 1. GALLERY HOME (1_图库首页.jpg) -->
 <section id="scr-home" class="screen active">
   <div class="topbar">
-    <button class="sq-btn" onclick="openLooksLibrary()" aria-label="Leica Looks">
+    <button class="sq-btn" onclick="openLooksLibrary()" aria-label="徕卡外观">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
         <circle cx="9.2" cy="9.5" r="6" stroke="#fff" stroke-width="1.6"/>
         <circle cx="14.8" cy="14.5" r="6" fill="#fff"/>
       </svg>
     </button>
     <img class="leica-dot js-dot" alt="Leica">
-    <button class="sq-btn" onclick="openSettings()" aria-label="Settings">
+    <button class="sq-btn" onclick="openSettings()" aria-label="相机设置">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round">
         <circle cx="12" cy="8" r="4"/>
         <path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5"/>
@@ -315,7 +317,7 @@ input{user-select:text;-webkit-user-select:text}
         <img class="cam-card-img js-m11" alt="LEICA M11">
         <div class="cam-meta">
           <div class="cam-name" id="homeCamName">LEICA M11</div>
-          <div class="cam-sub" id="homeCamSub">Connecting...</div>
+          <div class="cam-sub" id="homeCamSub">正在连接...</div>
         </div>
         <div class="cam-right">
           <span id="homeBatSvg"></span>
@@ -330,7 +332,7 @@ input{user-select:text;-webkit-user-select:text}
           <circle cx="12" cy="12" r="9"/><path d="M12 8v8m-3.5-3.5L12 16l3.5-3.5"/>
         </svg>
         <div class="cam-meta">
-          <div class="cam-name">AUTO-SYNC</div>
+          <div class="cam-name">自动同步</div>
           <div class="cam-sub" id="homeSsidSub">NX2000-ESP32 · 192.168.0.1</div>
         </div>
       </button>
@@ -338,10 +340,10 @@ input{user-select:text;-webkit-user-select:text}
 
     <div class="dots-ind"><span class="on"></span><span></span></div>
 
-    <h1 class="gal-title">Your Gallery</h1>
+    <h1 class="gal-title">我的图库</h1>
     <div id="homeGrid" class="grid3"></div>
     <div id="homeEmpty" class="empty-box" style="display:none">
-      No photos yet.<br>Connect Wi-Fi <b>NX2000-ESP32</b> and open <b>http://192.168.0.1</b> to sync from your camera.
+      暂无照片<br>连接 Wi-Fi <b>NX2000-ESP32</b> 并打开 <b>http://192.168.0.1</b> 即可自动同步相机照片。
     </div>
   </div>
 </section>
@@ -350,8 +352,8 @@ input{user-select:text;-webkit-user-select:text}
 <section id="scr-transfer" class="screen modal">
   <div id="txBar" class="tx-bar">
     <div class="tx-row">
-      <span class="tx-lbl" id="txLabel">Downloading 1 of 1</span>
-      <button onclick="cancelSyncQueue()">Cancel</button>
+      <span class="tx-lbl" id="txLabel">正在下载第 1 / 1 张</span>
+      <button onclick="cancelSyncQueue()">取消</button>
     </div>
     <div class="tx-track"><div class="tx-fill" id="txFill"></div></div>
   </div>
@@ -360,14 +362,14 @@ input{user-select:text;-webkit-user-select:text}
     <div class="cam-sheet">
       <div class="sheet-hdr">
         <button class="disc-btn" onclick="toggleConnectAction()">
-          <span id="discLbl">DISCONNECT</span>
+          <span id="discLbl">断开连接</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round">
             <rect x="3" y="6" width="18" height="13" rx="2.5"/>
             <circle cx="12" cy="12.5" r="3"/>
             <line x1="4" y1="20" x2="20" y2="4"/>
           </svg>
         </button>
-        <button class="sheet-close" onclick="closeTransferSheet()" aria-label="Collapse">
+        <button class="sheet-close" onclick="closeTransferSheet()" aria-label="收起">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
         </button>
       </div>
@@ -377,7 +379,7 @@ input{user-select:text;-webkit-user-select:text}
       <div class="hero-bat"><span id="txBatPct">92%</span><span id="txBatSvg"></span></div>
 
       <div class="act3">
-        <button onclick="openSettings()" aria-label="Camera Settings">
+        <button onclick="openSettings()" aria-label="相机设置">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round">
             <path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h2l1.3-2h6.4l1.3 2h2A2.5 2.5 0 0 1 21 8.5V12"/>
             <path d="M3 8.5V17a2.5 2.5 0 0 0 2.5 2.5H12"/>
@@ -385,13 +387,13 @@ input{user-select:text;-webkit-user-select:text}
             <path d="M17.5 13.8v1.1m0 5.2v1.1m3.7-3.7h-1.1m-5.2 0h-1.1"/>
           </svg>
         </button>
-        <button onclick="openLooksLibrary()" aria-label="Leica Looks">
+        <button onclick="openLooksLibrary()" aria-label="徕卡外观">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
             <circle cx="12" cy="12" r="9" stroke="#fff" stroke-width="1.5"/>
             <circle cx="12" cy="12" r="5.8" fill="#fff"/>
           </svg>
         </button>
-        <button id="btnBatchSel" onclick="toggleSelectMode()" aria-label="Batch Download">
+        <button id="btnBatchSel" onclick="toggleSelectMode()" aria-label="批量下载">
           <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
             <rect x="7" y="3.5" width="13.5" height="13.5" rx="2.5" stroke-opacity="0.65"/>
             <rect x="3.5" y="7" width="13.5" height="13.5" rx="2.5" fill="#222225"/>
@@ -401,16 +403,16 @@ input{user-select:text;-webkit-user-select:text}
       </div>
 
       <div id="selBar" class="sel-bar">
-        <span id="selCnt">0 selected</span>
+        <span id="selCnt">已选 0 张</span>
         <div style="display:flex;gap:10px;align-items:center">
-          <button class="ghost-act" onclick="syncAllMissing()">Sync All</button>
-          <button class="red-act" onclick="downloadSelectedZip()">Download ZIP</button>
+          <button class="ghost-act" onclick="syncAllMissing()">全部同步</button>
+          <button class="red-act" onclick="downloadSelectedZip()">打包下载 ZIP</button>
         </div>
       </div>
 
       <div id="sdGrid" class="grid3"></div>
       <div id="sdEmpty" class="empty-box" style="display:none">
-        Camera offline or SD card empty.<br>Join Wi-Fi <b>NX2000-ESP32</b> (password <b>NxEsp32-783264</b>).
+        相机未连接或 SD 卡暂无照片<br>请连接 Wi-Fi <b>NX2000-ESP32</b>（密码 <b>NxEsp32-783264</b>）。
       </div>
     </div>
   </div>
@@ -419,20 +421,20 @@ input{user-select:text;-webkit-user-select:text}
 <!-- 3. FULL-SCREEN FILMSTRIP VIEWER (4_胶片条.jpg) -->
 <section id="scr-detail" class="screen modal">
   <div class="det-top">
-    <button class="circ-btn" onclick="closeDetail()">
+    <button class="circ-btn" onclick="closeDetail()" aria-label="返回">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
     </button>
     <div class="det-name">
       <div class="fn" id="detName">L1000801.JPG</div>
       <div class="dt" id="detDate"></div>
     </div>
-    <button class="circ-btn" onclick="openInfoSheet()">
+    <button class="circ-btn" onclick="openInfoSheet()" aria-label="照片信息">
       <span style="font-family:Georgia,serif;font-size:14px;font-weight:600">i</span>
     </button>
   </div>
 
   <div class="det-stage" id="detStage">
-    <img id="detImg" alt="Photo">
+    <img id="detImg" alt="照片预览">
   </div>
 
   <div class="filmstrip" id="filmstrip"></div>
@@ -441,15 +443,15 @@ input{user-select:text;-webkit-user-select:text}
     <div class="capsule">
       <button class="cap-edit" onclick="openEditor('looks')">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><circle cx="9.2" cy="9.5" r="6" stroke="#fff" stroke-width="1.6"/><circle cx="14.8" cy="14.5" r="6" fill="#fff"/></svg>
-        <span>Edit</span>
+        <span>编辑</span>
       </button>
       <div class="cap-icons">
-        <button onclick="openEditor('adjust')" aria-label="Adjust"><span class="lr-box">Lr</span></button>
-        <button id="detFavBtn" onclick="toggleCurrentFav()" aria-label="Favorite"></button>
-        <button onclick="shareCurrentPhoto()" aria-label="Save">
+        <button onclick="openEditor('adjust')" aria-label="调色"><span class="lr-box">Lr</span></button>
+        <button id="detFavBtn" onclick="toggleCurrentFav()" aria-label="收藏"></button>
+        <button onclick="shareCurrentPhoto()" aria-label="保存或分享">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0L8 8m4-4l4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
         </button>
-        <button onclick="deleteCurrentLocal()" aria-label="Delete">
+        <button onclick="deleteCurrentLocal()" aria-label="删除">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16m-10 4v6m4-6v6M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M9 7V4h6v3"/></svg>
         </button>
       </div>
@@ -470,22 +472,22 @@ input{user-select:text;-webkit-user-select:text}
     </div>
 
     <div class="ex-grid">
-      <div><div class="ex-val" id="exF">1.4</div><div class="ex-lbl">F</div></div>
-      <div><div class="ex-val" id="exS">1/250</div><div class="ex-lbl">S</div></div>
+      <div><div class="ex-val" id="exF">1.4</div><div class="ex-lbl">光圈 F</div></div>
+      <div><div class="ex-val" id="exS">1/250</div><div class="ex-lbl">快门 S</div></div>
       <div><div class="ex-val" id="exISO">200</div><div class="ex-lbl">ISO</div></div>
-      <div><div class="ex-val" id="exEV">0</div><div class="ex-lbl">EV</div></div>
+      <div><div class="ex-val" id="exEV">0</div><div class="ex-lbl">曝光 EV</div></div>
     </div>
 
     <div class="hair"></div>
 
     <div class="meta-rows">
       <div class="meta-r">
-        <span class="meta-k">LEICA LOOK</span>
-        <span class="stack-code"><span class="l1">LEICA</span><span class="l2" id="infoLookCode">STD</span></span>
+        <span class="meta-k">徕卡外观</span>
+        <span class="stack-code"><span class="l1" id="infoLookPrefix">LEICA</span><span class="l2" id="infoLookCode">STD</span></span>
       </div>
       <div class="meta-r">
-        <span class="meta-k">CONTENT CREDENTIALS</span>
-        <span class="cr-badge"><span class="cr-c">cr</span><span>SIGNED</span></span>
+        <span class="meta-k">内容凭证</span>
+        <span class="cr-badge"><span class="cr-c">cr</span><span>已签名</span></span>
       </div>
     </div>
 
@@ -514,7 +516,7 @@ input{user-select:text;-webkit-user-select:text}
       </svg>
       <div class="map-pin">
         <span class="map-dot"></span>
-        <span class="map-txt" id="infoGpsTxt">GPS READY</span>
+        <span class="map-txt" id="infoGpsTxt">GPS 就绪</span>
       </div>
     </div>
 
@@ -529,15 +531,15 @@ input{user-select:text;-webkit-user-select:text}
       <div class="capsule">
         <button class="cap-edit" onclick="closeInfoSheet();openEditor('looks')">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><circle cx="9.2" cy="9.5" r="6" stroke="#fff" stroke-width="1.6"/><circle cx="14.8" cy="14.5" r="6" fill="#fff"/></svg>
-          <span>Edit</span>
+          <span>编辑</span>
         </button>
         <div class="cap-icons">
-          <button onclick="closeInfoSheet();openEditor('adjust')"><span class="lr-box">Lr</span></button>
-          <button id="infoFavBtn" onclick="toggleCurrentFav()"></button>
-          <button onclick="shareCurrentPhoto()">
+          <button onclick="closeInfoSheet();openEditor('adjust')" aria-label="调色"><span class="lr-box">Lr</span></button>
+          <button id="infoFavBtn" onclick="toggleCurrentFav()" aria-label="收藏"></button>
+          <button onclick="shareCurrentPhoto()" aria-label="保存或分享">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0L8 8m4-4l4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
           </button>
-          <button onclick="deleteCurrentLocal();closeInfoSheet()">
+          <button onclick="deleteCurrentLocal();closeInfoSheet()" aria-label="删除">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16m-10 4v6m4-6v6M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M9 7V4h6v3"/></svg>
           </button>
         </div>
@@ -551,15 +553,16 @@ input{user-select:text;-webkit-user-select:text}
   <div class="ed-stage" id="edStage">
     <canvas id="edCanvas"></canvas>
     <div class="ed-float-top">
-      <button class="circ-btn" style="background:rgba(0,0,0,0.48)" onclick="closeEditor()">
+      <button class="circ-btn" style="background:rgba(0,0,0,0.48)" onclick="closeEditor()" aria-label="关闭编辑">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
-      <button class="ed-done" id="edDoneBtn" onclick="saveEditedPhoto()">Done</button>
+      <button class="ed-done" id="edDoneBtn" onclick="saveEditedPhoto()">完成</button>
     </div>
+    <div class="ed-orig-pill" id="edOrigPill">原图对比</div>
     <div class="ed-hud" id="edHud" onclick="toggleLookSliders()">
       <div>
-        <div class="ed-hud-t"><span class="w" id="hudPrefix">LEICA</span><span class="b" id="hudName">CLASSIC</span></div>
-        <div class="ed-hud-m">INTENSITY<b id="hudInt">100</b>GRAIN<b id="hudGrn">0</b></div>
+        <div class="ed-hud-t"><span class="w" id="hudPrefix">徕卡</span><span class="b" id="hudName">经典</span></div>
+        <div class="ed-hud-m">强度<b id="hudInt">100</b>颗粒<b id="hudGrn">0</b></div>
       </div>
       <span class="ed-hud-i">i</span>
     </div>
@@ -567,17 +570,17 @@ input{user-select:text;-webkit-user-select:text}
 
   <div class="ed-dock">
     <div class="ed-micro" id="edMicro">
-      <div class="s-row"><span class="sl">INTENSITY</span><input id="slInt" type="range" min="0" max="100" value="100" oninput="onLookSlider()"><span class="sv" id="svInt">100</span></div>
-      <div class="s-row"><span class="sl">GRAIN</span><input id="slGrn" type="range" min="0" max="100" value="0" oninput="onLookSlider()"><span class="sv" id="svGrn">0</span></div>
+      <div class="s-row"><span class="sl">风格强度</span><input id="slInt" type="range" min="0" max="100" value="100" oninput="onLookSlider()"><span class="sv" id="svInt">100</span></div>
+      <div class="s-row"><span class="sl">胶片颗粒</span><input id="slGrn" type="range" min="0" max="100" value="0" oninput="onLookSlider()"><span class="sv" id="svGrn">0</span></div>
     </div>
 
     <div class="ed-cats">
-      <button class="star-f" id="btnFavLook" onclick="toggleFavLookFilter()">★</button>
+      <button class="star-f" id="btnFavLook" onclick="toggleFavLookFilter()" aria-label="收藏风格">★</button>
       <div class="ed-tabs">
-        <button id="tab-color" class="on" onclick="setEditorTab('color')">COLOR</button>
-        <button id="tab-monochrome" onclick="setEditorTab('monochrome')">MONOCHROME</button>
-        <button id="tab-film" onclick="setEditorTab('film')">FILM</button>
-        <button id="tab-adjust" onclick="setEditorTab('adjust')">ADJUST</button>
+        <button id="tab-color" class="on" onclick="setEditorTab('color')">色彩</button>
+        <button id="tab-monochrome" onclick="setEditorTab('monochrome')">黑白</button>
+        <button id="tab-film" onclick="setEditorTab('film')">胶片</button>
+        <button id="tab-adjust" onclick="setEditorTab('adjust')">调色</button>
       </div>
     </div>
 
@@ -585,10 +588,10 @@ input{user-select:text;-webkit-user-select:text}
 
     <div class="adj-wrap" id="adjWrap">
       <div class="adj-head">
-        <span class="at" id="adjTitle">EXPOSURE</span>
+        <span class="at" id="adjTitle">曝光</span>
         <div class="ar">
           <span id="adjVal">+0.0 EV</span>
-          <button onclick="resetAdjustments()">RESET</button>
+          <button onclick="resetAdjustments()">重置</button>
         </div>
       </div>
       <input id="adjSlider" class="adj-slider" type="range" min="-200" max="200" value="0" oninput="onAdjSlide()">
@@ -600,15 +603,15 @@ input{user-select:text;-webkit-user-select:text}
 <!-- 7A. LEICA LOOKS LIBRARY -->
 <section id="scr-looks" class="screen modal">
   <div class="nav-hdr">
-    <button class="back" onclick="closeLooksLibrary()">
+    <button class="back" onclick="closeLooksLibrary()" aria-label="关闭">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
-    <div class="title">Leica Looks</div>
+    <div class="title">徕卡外观</div>
   </div>
   <div class="scroll">
-    <div style="display:flex;justify-content:space-between;padding:8px 16px 10px;font-size:11.5px;letter-spacing:.8px;color:var(--muted)">
-      <span>CAMERA SLOTS · LEICA M11</span>
-      <span id="looksOnlineTxt" style="color:#fff">Connected</span>
+    <div style="display:flex;justify-content:space-between;padding:8px 16px 10px;font-size:11.5px;letter-spacing:.6px;color:var(--muted)">
+      <span>相机外观槽位 · LEICA M11</span>
+      <span id="looksOnlineTxt" style="color:#fff">已连接</span>
     </div>
     <div class="slots-strip" id="looksSlots"></div>
     <div id="looksList"></div>
@@ -618,19 +621,19 @@ input{user-select:text;-webkit-user-select:text}
 <!-- 7B. LOOK SPLIT-SCREEN INSTALLER (7_风格传输.jpg & 24_Selenium.jpg) -->
 <section id="scr-split" class="screen overlay">
   <div class="nav-hdr">
-    <button class="back" onclick="closeSplitView()">
+    <button class="back" onclick="closeSplitView()" aria-label="返回">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
     </button>
     <div class="title">
-      <span id="spName">Brass</span>
-      <span class="stack-code"><span class="l1">LEICA</span><span class="l2" id="spCode">BRS</span></span>
+      <span id="spName">黄铜</span>
+      <span class="stack-code"><span class="l1" id="spPrefix">LEICA</span><span class="l2" id="spCode">BRS</span></span>
     </div>
   </div>
 
   <div class="split-wrap" id="splitWrap">
     <canvas id="spStyled"></canvas>
     <canvas id="spOrig"></canvas>
-    <div class="split-lbls"><span>ORIGINAL</span><span>LOOK APPLIED</span></div>
+    <div class="split-lbls"><span>原图</span><span>风格效果</span></div>
     <div class="split-line" id="spLine" style="left:50%"></div>
     <div class="split-arrows" id="spArrows" style="left:50%">
       <svg width="11" height="16" viewBox="0 0 11 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M8 2L2 8l6 6"/></svg>
@@ -645,79 +648,79 @@ input{user-select:text;-webkit-user-select:text}
 
   <div class="tx-dock">
     <div class="slot-pick-row">
-      <span>Transferred to</span>
+      <span>安装至相机槽位</span>
       <div class="slot-pills" id="spSlotPills"></div>
     </div>
-    <button class="leica-outline-btn" id="spInstallBtn" onclick="installLookToCamera()">Transfer to Leica M11</button>
-    <button class="leica-sub-btn" id="spRemoveBtn" style="display:none" onclick="removeLookFromCamera()">Remove from Camera Slot</button>
+    <button class="leica-outline-btn" id="spInstallBtn" onclick="installLookToCamera()">传输到 LEICA M11</button>
+    <button class="leica-sub-btn" id="spRemoveBtn" style="display:none" onclick="removeLookFromCamera()">从相机槽位移除</button>
   </div>
 </section>
 
 <!-- 8. CAMERA SETTINGS (19_M11-P_相机详细设置.jpg) -->
 <section id="scr-settings" class="screen modal">
   <div class="nav-hdr">
-    <button class="back" onclick="closeSettings()">
+    <button class="back" onclick="closeSettings()" aria-label="返回">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
     </button>
-    <div class="title">Camera Settings</div>
-    <button class="rbtn" onclick="closeSettings()">
+    <div class="title">相机设置</div>
+    <button class="rbtn" onclick="closeSettings()" aria-label="关闭">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
   <div class="scroll">
     <div class="set-row" style="margin-top:1px">
-      <span class="set-k">Leica Content Credentials</span>
-      <span class="set-v"><span>Signed</span><span>›</span></span>
+      <span class="set-k">徕卡内容凭证</span>
+      <span class="set-v"><span>已签名</span><span>›</span></span>
     </div>
 
-    <div class="set-sec">BACKGROUND AUTO-SYNC</div>
+    <div class="set-sec">后台静默传输</div>
     <div class="set-row">
-      <span class="set-k">Silent Auto-Download</span>
+      <span class="set-k">静默自动下载</span>
       <label class="sw"><input type="checkbox" id="swAutoSync" onchange="savePrefs()"><i></i></label>
     </div>
     <div class="set-row">
-      <span class="set-k">Auto-Save on Shoot</span>
+      <span class="set-k">拍摄后自动保存</span>
       <label class="sw"><input type="checkbox" id="swAutoSave" onchange="savePrefs()"><i></i></label>
     </div>
     <div class="set-row click" onclick="cycleScope()">
-      <span class="set-k">Download Scope</span>
-      <span class="set-v"><span id="setScope">All New</span><span>›</span></span>
+      <span class="set-k">下载范围</span>
+      <span class="set-v"><span id="setScope">全部新照片</span><span>›</span></span>
     </div>
     <div class="set-row">
-      <span class="set-k">File Format</span>
+      <span class="set-k">文件格式</span>
       <span class="set-v"><span class="fmt-badge"><span>SRW</span><span>JPG</span></span><span>›</span></span>
     </div>
 
-    <div class="set-sec">WI-FI CONNECTION</div>
-    <div class="set-row click" onclick="copyText('NX2000-ESP32','SSID copied')">
-      <span class="set-k">Camera Wi-Fi SSID</span>
+    <div class="set-sec">WI-FI 连接</div>
+    <div class="set-row click" onclick="copyText('NX2000-ESP32','已复制 Wi-Fi 名称')">
+      <span class="set-k">相机 Wi-Fi 名称</span>
       <span class="set-v"><span>NX2000-ESP32</span><span>›</span></span>
     </div>
-    <div class="set-row click" onclick="copyText('NxEsp32-783264','Password copied')">
-      <span class="set-k">Hotspot Password</span>
+    <div class="set-row click" onclick="copyText('NxEsp32-783264','已复制热点密码')">
+      <span class="set-k">热点密码</span>
       <span class="set-v" style="font-family:ui-monospace,monospace"><span>NxEsp32-783264</span><span>›</span></span>
     </div>
     <div class="set-row">
-      <span class="set-k">Camera Address</span>
+      <span class="set-k">相机地址</span>
       <span class="set-v"><input id="inHost" value="http://192.168.0.1" onchange="applyCameraHost()"></span>
     </div>
     <div class="set-row click" onclick="applyCameraHost();pollCamera(true)">
-      <span class="set-k">Connection Status</span>
-      <span class="set-v"><span id="setConn" style="color:#fff">Checking...</span><span>›</span></span>
+      <span class="set-k">连接状态</span>
+      <span class="set-v"><span id="setConn" style="color:#fff">检测中...</span><span>›</span></span>
     </div>
-    <div class="set-row click" onclick="copyText('nx2000remote','ESP32 AP password copied')">
-      <span class="set-k">ESP32 Setup AP</span>
+    <div class="set-row click" onclick="copyText('nx2000remote','已复制 ESP32 配网密码')">
+      <span class="set-k">ESP32 配网热点</span>
       <span class="set-v" style="font-size:13px;font-family:ui-monospace,monospace"><span>NX2000-Remote / nx2000remote</span></span>
     </div>
 
-    <div class="set-sec">CAMERA</div>
-    <div class="set-row"><span class="set-k">Camera Body</span><span class="set-v"><span>LEICA M11-P</span><span>›</span></span></div>
-    <div class="set-row"><span class="set-k">M-Mount Lens</span><span class="set-v"><span id="setLens">Summilux-M 1:1.4/28</span><span>›</span></span></div>
-    <div class="set-row"><span class="set-k">Installed Leica Looks</span><span class="set-v"><span id="setLooks">0 / 6</span><span>›</span></span></div>
-    <div class="set-row"><span class="set-k">Battery</span><span class="set-v"><span id="setBat">92%</span><span id="setBatSvg"></span></span></div>
+    <div class="set-sec">相机信息</div>
+    <div class="set-row"><span class="set-k">机身型号</span><span class="set-v"><span>LEICA M11-P</span><span>›</span></span></div>
+    <div class="set-row"><span class="set-k">M 卡口镜头</span><span class="set-v"><span id="setLens">Summilux-M 1:1.4/28</span><span>›</span></span></div>
+    <div class="set-row"><span class="set-k">已安装徕卡外观</span><span class="set-v"><span id="setLooks">0 / 6</span><span>›</span></span></div>
+    <div class="set-row"><span class="set-k">电池电量</span><span class="set-v"><span id="setBat">92%</span><span id="setBatSvg"></span></span></div>
 
     <div class="set-foot">
-      Connect iPhone or Mac to <b>NX2000-ESP32</b> (password <b>NxEsp32-783264</b>). Your ESP32 shutter dial &amp; GPS share this hotspot while Leica FOTOS Web syncs new shots and installs Leica Looks to camera slots 1–6.
+      将 iPhone 或 Mac 连接到 <b>NX2000-ESP32</b>（密码 <b>NxEsp32-783264</b>）。ESP32 快门拨盘与 GPS 共用此热点，边拍摄边静默同步照片，并可将徕卡外观无线安装至相机 1–6 号槽位。
     </div>
   </div>
 </section>
@@ -734,31 +737,31 @@ document.querySelectorAll('.js-m11').forEach(el => el.src = M11_IMG);
 document.querySelectorAll('.js-dot').forEach(el => el.src = DOT_IMG);
 
 const LOOKS = [
-  {id:'brs',code:'BRS',name:'Leica Brass',short:'Brass',cat:'color',accent:'FFD49B3A',mono:false,ev:0.12,cont:1.08,sat:1.08,warm:0.36,tint:-0.04,lift:0.03,grain:15,desc:'Leica Brass is a warm look with analog charm. Elevating mid tones and highlights, it radiates timeless vibrancy, reminiscent of golden hours.',p:'80,1080,192,188,180,-95,-20,70,8,6,4,251,246,234,1055,22,-16,10,1000,-6,-16,12,945,0,0,0,0,10,238,255,155,75,12'},
-  {id:'chr',code:'CHR',name:'Leica Chrome',short:'Chrome',cat:'color',accent:'FFC83B32',mono:false,ev:-0.10,cont:1.22,sat:1.18,warm:0.18,tint:0.04,lift:0.01,grain:12,desc:'Leica Chrome is inspired by classic slide films of the 1970s. Rich crimson and cobalt separation with dense shadows deliver unmistakable editorial punch.',p:'-60,1180,218,214,208,-55,-6,42,4,4,3,250,247,240,1070,12,-22,4,995,-6,-18,8,980,0,0,0,0,6,242,255,120,60,10'},
-  {id:'cls',code:'CLS',name:'Leica Classic',short:'Classic',cat:'color',accent:'FF3E8E68',mono:false,ev:-0.06,cont:1.18,sat:0.94,warm:-0.06,tint:-0.22,lift:0.02,grain:0,desc:'Leica Classic is a look designed to bring an analog cinema look to digital photography. It is bright, has high contrast and subtle greenish shadows to achieve a unique look.',p:'-30,960,212,210,204,18,-36,24,4,7,6,248,249,244,990,14,-8,12,1020,8,-8,18,975,0,0,0,0,8,240,255,140,85,14'},
-  {id:'cnt',code:'CNT',name:'Leica Contemporary',short:'Contemporary',cat:'color',accent:'FFC96A58',mono:false,ev:0.18,cont:0.96,sat:0.96,warm:0.14,tint:0.10,lift:0.05,grain:8,desc:'Leica Contemporary is a look that offers a natural and modern aesthetic. It features bright shadows, natural colors, and a subtle reddish tint, providing an authentic look.',p:'110,940,172,174,172,-30,5,15,9,8,8,250,248,246,1025,10,-5,0,995,8,0,10,990,0,0,0,0,6,242,255,145,100,8'},
-  {id:'etn',code:'ETN',name:'Leica Eternal',short:'Eternal',cat:'color',accent:'FFB87A44',mono:false,ev:0.04,cont:1.15,sat:1.06,warm:0.24,tint:-0.06,lift:0.02,grain:20,desc:'Leica Eternal brings high-contrast cinematic drama with warm orange highlights and cool slate shadows crafted for architectural and street light.',p:'20,1060,206,200,192,-70,-12,50,5,7,10,250,245,236,1045,16,-14,6,1005,12,-10,20,1020,0,0,0,0,12,238,255,130,65,16'},
-  {id:'sel',code:'SEL',name:'Leica Selenium',short:'Selenium',cat:'monochrome',accent:'FF9A8B78',mono:true,tintRGB:[139,125,107],ev:0.04,cont:1.10,sat:0,warm:0,tint:0,lift:0.03,grain:22,desc:'Leica Selenium is a look that produces a subtle brownish tint and soft contrast, reminiscent of classic selenium-toned black and white prints.',p:'20,0,196,196,196,20,20,20,6,5,4,249,246,240,1035,0,0,0,995,0,0,0,940,1,38,50,12,10,238,255,248,236,16'},
-  {id:'blu',code:'BLU',name:'Leica Blue',short:'Blue',cat:'monochrome',accent:'FF4A88D8',mono:true,tintRGB:[74,117,168],ev:0.02,cont:1.12,sat:0,warm:0,tint:0,lift:0.02,grain:16,desc:'Leica Blue creates a cool steel-blue monochrome tonality with crisp highlights and deep midnight shadows.',p:'10,0,194,194,200,10,10,-40,4,6,14,244,248,254,900,0,0,0,985,0,0,0,1120,1,34,54,12,10,238,160,205,255,14'},
-  {id:'sep',code:'SEP',name:'Leica Sepia',short:'Sepia',cat:'monochrome',accent:'FFB28252',mono:true,tintRGB:[166,123,81],ev:0.08,cont:1.05,sat:0,warm:0,tint:0,lift:0.04,grain:24,desc:'Leica Sepia evokes archival darkroom toning with warm umber midtones and gently lifted paper highlights.',p:'40,0,186,186,184,0,0,0,8,6,4,251,244,230,1080,0,0,0,995,0,0,0,850,1,36,52,12,10,238,255,220,175,18'},
-  {id:'bwh',code:'BWH',name:'Leica B&W HC',short:'B&W HC',cat:'monochrome',accent:'FFE2E6EC',mono:true,tintRGB:null,ev:0,cont:1.30,sat:0,warm:0,tint:0,lift:0,grain:30,desc:'Leica M Monochrom high-contrast monochrome delivers stark street-photography luminance, deep carbon blacks, and classic silver halide grain.',p:'0,0,224,224,224,55,55,55,3,3,3,252,252,252,1000,0,0,0,1000,0,0,0,1000,1,42,48,10,12,238,255,255,255,26'},
-  {id:'g200',code:'G200',name:'Kodak Gold 200',short:'Gold 200',cat:'film',accent:'FFE4AE1E',mono:false,ev:0.10,cont:1.04,sat:1.10,warm:0.38,tint:-0.03,lift:0.04,grain:22,desc:'Kodak Gold 200 captures warm golden daylight highlights, nostalgic amber midtones, and lush classic film saturation.',p:'100,1100,184,180,172,-110,-18,85,9,7,5,251,246,232,1050,24,-14,8,995,-4,-14,16,950,0,0,0,0,8,240,255,150,80,16'},
-  {id:'p400',code:'P400',name:'Kodak Portra 400',short:'Portra 400',cat:'film',accent:'FFE69620',mono:false,ev:0.16,cont:0.94,sat:0.90,warm:0.20,tint:0.02,lift:0.05,grain:18,desc:'Kodak Portra 400 delivers natural portrait skin tones, pastel highlight roll-off, and fine forgiving color-negative grain.',p:'150,880,166,170,162,-65,0,48,8,7,7,250,248,243,1025,18,-8,-8,992,16,0,18,975,0,0,0,0,10,238,255,140,80,14'},
-  {id:'800t',code:'800T',name:'CineStill 800T',short:'CineStill 800T',cat:'film',accent:'FFE30613',mono:false,ev:0,cont:1.06,sat:1.04,warm:-0.35,tint:-0.10,lift:0.03,grain:30,desc:'CineStill 800T brings tungsten-balanced cinema cool shadows with glowing warm practical highlights for night street scenes.',p:'0,1020,185,185,176,45,-15,-110,5,9,14,248,244,240,970,10,15,10,1000,25,15,35,1065,0,0,0,0,155,220,255,68,8,24'}
+  {id:'brs',code:'BRS',name:'徕卡黄铜',short:'黄铜',enName:'Leica Brass',enDesc:'Warm golden analog look with glowing highlights.',cat:'color',accent:'FFD49B3A',mono:false,ev:0.12,cont:1.08,sat:1.08,warm:0.36,tint:-0.04,lift:0.03,grain:15,desc:'温暖复古的模拟胶片质感，提亮中间调与高光层次，散发宛如黄金时刻般的永恒光彩。',p:'80,1080,192,188,180,-95,-20,70,8,6,4,251,246,234,1055,22,-16,10,1000,-6,-16,12,945,0,0,0,0,10,238,255,155,75,12'},
+  {id:'chr',code:'CHR',name:'徕卡反转片',short:'反转片',enName:'Leica Chrome',enDesc:'1970s slide film punch with rich crimson and cobalt.',cat:'color',accent:'FFC83B32',mono:false,ev:-0.10,cont:1.22,sat:1.18,warm:0.18,tint:0.04,lift:0.01,grain:12,desc:'灵感源自 1970 年代经典反转片，浓郁的绯红与钴蓝色彩分离搭配扎实暗部，充满画报张力。',p:'-60,1180,218,214,208,-55,-6,42,4,4,3,250,247,240,1070,12,-22,4,995,-6,-18,8,980,0,0,0,0,6,242,255,120,60,10'},
+  {id:'cls',code:'CLS',name:'徕卡经典',short:'经典',enName:'Leica Classic',enDesc:'Analog cinema look with high contrast and green shadows.',cat:'color',accent:'FF3E8E68',mono:false,ev:-0.06,cont:1.18,sat:0.94,warm:-0.06,tint:-0.22,lift:0.02,grain:0,desc:'将模拟电影质感带入数码摄影，画面通透、对比鲜明，并带有微妙的青绿色暗部韵味。',p:'-30,960,212,210,204,18,-36,24,4,7,6,248,249,244,990,14,-8,12,1020,8,-8,18,975,0,0,0,0,8,240,255,140,85,14'},
+  {id:'cnt',code:'CNT',name:'徕卡现代',short:'现代',enName:'Leica Contemporary',enDesc:'Modern natural look with bright shadows and soft red.',cat:'color',accent:'FFC96A58',mono:false,ev:0.18,cont:0.96,sat:0.96,warm:0.14,tint:0.10,lift:0.05,grain:8,desc:'呈现自然现代的影像美学，暗部明亮柔和、色彩真实，并伴有一抹细腻温润的暖红调。',p:'110,940,172,174,172,-30,5,15,9,8,8,250,248,246,1025,10,-5,0,995,8,0,10,990,0,0,0,0,6,242,255,145,100,8'},
+  {id:'etn',code:'ETN',name:'徕卡永恒',short:'永恒',enName:'Leica Eternal',enDesc:'Cinematic contrast with warm highlights and slate shadows.',cat:'color',accent:'FFB87A44',mono:false,ev:0.04,cont:1.15,sat:1.06,warm:0.24,tint:-0.06,lift:0.02,grain:20,desc:'高对比电影戏剧张力，暖橙高光与冷灰石板阴影交织，专为建筑光影与街头纪实打造。',p:'20,1060,206,200,192,-70,-12,50,5,7,10,250,245,236,1045,16,-14,6,1005,12,-10,20,1020,0,0,0,0,12,238,255,130,65,16'},
+  {id:'sel',code:'SEL',name:'徕卡硒调',short:'硒调',enName:'Leica Selenium',enDesc:'Classic selenium-toned monochrome with soft contrast.',cat:'monochrome',accent:'FF9A8B78',mono:true,tintRGB:[139,125,107],ev:0.04,cont:1.10,sat:0,warm:0,tint:0,lift:0.03,grain:22,desc:'呈现细腻优雅的暖棕灰影调与柔和反差，致敬经典暗房硒调黑白银盐印相工艺。',p:'20,0,196,196,196,20,20,20,6,5,4,249,246,240,1035,0,0,0,995,0,0,0,940,1,38,50,12,10,238,255,248,236,16'},
+  {id:'blu',code:'BLU',name:'徕卡蓝调',short:'蓝调',enName:'Leica Blue',enDesc:'Cool steel-blue monochrome with crisp highlights.',cat:'monochrome',accent:'FF4A88D8',mono:true,tintRGB:[74,117,168],ev:0.02,cont:1.12,sat:0,warm:0,tint:0,lift:0.02,grain:16,desc:'冷峻的钢蓝色单色影调，高光利落清脆，暗部深邃沉静，极具现代冷调黑白氛围。',p:'10,0,194,194,200,10,10,-40,4,6,14,244,248,254,900,0,0,0,985,0,0,0,1120,1,34,54,12,10,238,160,205,255,14'},
+  {id:'sep',code:'SEP',name:'徕卡棕褐调',short:'棕褐调',enName:'Leica Sepia',enDesc:'Archival warm umber monochrome darkroom toning.',cat:'monochrome',accent:'FFB28252',mono:true,tintRGB:[166,123,81],ev:0.08,cont:1.05,sat:0,warm:0,tint:0,lift:0.04,grain:24,desc:'还原典藏暗房棕褐调色工艺，温润的焦茶中间调搭配柔亮纸基高光，充满年代故事感。',p:'40,0,186,186,184,0,0,0,8,6,4,251,244,230,1080,0,0,0,995,0,0,0,850,1,36,52,12,10,238,255,220,175,18'},
+  {id:'bwh',code:'BWH',name:'高反差黑白',short:'高反差黑白',enName:'Leica B&W HC',enDesc:'High-contrast M Monochrom blacks and halide grain.',cat:'monochrome',accent:'FFE2E6EC',mono:true,tintRGB:null,ev:0,cont:1.30,sat:0,warm:0,tint:0,lift:0,grain:30,desc:'徕卡 M Monochrom 高反差黑白风格，极致深邃的碳黑影调与经典卤化银颗粒，尽显街拍锋芒。',p:'0,0,224,224,224,55,55,55,3,3,3,252,252,252,1000,0,0,0,1000,0,0,0,1000,1,42,48,10,12,238,255,255,255,26'},
+  {id:'g200',code:'G200',name:'柯达金 200',short:'柯达金 200',enName:'Kodak Gold 200',enDesc:'Warm golden daylight highlights and amber midtones.',cat:'film',accent:'FFE4AE1E',mono:false,ev:0.10,cont:1.04,sat:1.10,warm:0.38,tint:-0.03,lift:0.04,grain:22,desc:'捕捉温暖金黄的日光高光与怀旧琥珀色中间调，再现浓郁饱满的经典家用彩色负片氛围。',p:'100,1100,184,180,172,-110,-18,85,9,7,5,251,246,232,1050,24,-14,8,995,-4,-14,16,950,0,0,0,0,8,240,255,150,80,16'},
+  {id:'p400',code:'P400',name:'柯达 Portra 400',short:'Portra 400',enName:'Kodak Portra 400',enDesc:'Natural portrait skin tones and pastel highlight roll-off.',cat:'film',accent:'FFE69620',mono:false,ev:0.16,cont:0.94,sat:0.90,warm:0.20,tint:0.02,lift:0.05,grain:18,desc:'柔和自然的人像肤色表现、细腻粉彩高光过渡与宽容度极佳的精细负片颗粒。',p:'150,880,166,170,162,-65,0,48,8,7,7,250,248,243,1025,18,-8,-8,992,16,0,18,975,0,0,0,0,10,238,255,140,80,14'},
+  {id:'800t',code:'800T',name:'电影卷 800T',short:'电影 800T',enName:'CineStill 800T',enDesc:'Tungsten cinema cool shadows with red halation glow.',cat:'film',accent:'FFE30613',mono:false,ev:0,cont:1.06,sat:1.04,warm:-0.35,tint:-0.10,lift:0.03,grain:30,desc:'钨丝灯平衡电影胶片风格，冷青暗部搭配迷人霓虹红晕高光，夜拍街景质感拉满。',p:'0,1020,185,185,176,45,-15,-110,5,9,14,248,244,240,970,10,15,10,1000,25,15,35,1065,0,0,0,0,155,220,255,68,8,24'}
 ];
 
 const ADJ_SPECS = [
-  {k:'ev',t:'EXPOSURE',min:-200,max:200,fmt:v=>(v>=0?'+':'')+(v/100).toFixed(1)+' EV',ic:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>'},
-  {k:'cont',t:'CONTRAST',min:-50,max:50,fmt:v=>(v>0?'+':'')+v,ic:'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'},
-  {k:'hi',t:'HIGHLIGHTS',min:-100,max:100,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'},
-  {k:'sh',t:'SHADOWS',min:-100,max:100,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z"/>'},
-  {k:'sat',t:'SATURATION',min:-100,max:100,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M12 3.5C12 3.5 6 10 6 14a6 6 0 0 0 12 0c0-4-6-10.5-6-10.5z"/>'},
-  {k:'warm',t:'WARMTH',min:-50,max:50,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a3.5 3.5 0 1 0 4 0z"/>'},
-  {k:'tint',t:'TINT',min:-50,max:50,fmt:v=>(v>0?'+':'')+v,ic:'<circle cx="12" cy="12" r="8"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/>'},
-  {k:'vig',t:'VIGNETTE',min:0,max:100,fmt:v=>'+'+v,ic:'<circle cx="12" cy="12" r="8" stroke-dasharray="3 2.5"/>'},
-  {k:'sharp',t:'SHARPEN',min:0,max:100,fmt:v=>'+'+v,ic:'<polygon points="12,4 20,19 4,19"/>'},
-  {k:'grain',t:'GRAIN',min:0,max:100,fmt:v=>'+'+v,ic:'<circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/>'}
+  {k:'ev',t:'曝光',min:-200,max:200,fmt:v=>(v>=0?'+':'')+(v/100).toFixed(1)+' EV',ic:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>'},
+  {k:'cont',t:'对比度',min:-50,max:50,fmt:v=>(v>0?'+':'')+v,ic:'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'},
+  {k:'hi',t:'高光',min:-100,max:100,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'},
+  {k:'sh',t:'阴影',min:-100,max:100,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z"/>'},
+  {k:'sat',t:'饱和度',min:-100,max:100,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M12 3.5C12 3.5 6 10 6 14a6 6 0 0 0 12 0c0-4-6-10.5-6-10.5z"/>'},
+  {k:'warm',t:'色温',min:-50,max:50,fmt:v=>(v>0?'+':'')+v,ic:'<path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a3.5 3.5 0 1 0 4 0z"/>'},
+  {k:'tint',t:'色调',min:-50,max:50,fmt:v=>(v>0?'+':'')+v,ic:'<circle cx="12" cy="12" r="8"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/>'},
+  {k:'vig',t:'暗角',min:0,max:100,fmt:v=>'+'+v,ic:'<circle cx="12" cy="12" r="8" stroke-dasharray="3 2.5"/>'},
+  {k:'sharp',t:'锐化',min:0,max:100,fmt:v=>'+'+v,ic:'<polygon points="12,4 20,19 4,19"/>'},
+  {k:'grain',t:'颗粒',min:0,max:100,fmt:v=>'+'+v,ic:'<circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/>'}
 ];
 
 const S = {
@@ -906,15 +909,16 @@ function formatLens(l){
 
 function lookCodeFor(film){
   const f = (film||'').toLowerCase();
-  if(f.includes('brass')) return 'BRS';
-  if(f.includes('classic')) return 'CLS';
-  if(f.includes('contemp')) return 'CNT';
-  if(f.includes('chrome')) return 'CHR';
-  if(f.includes('eternal')) return 'ETN';
-  if(f.includes('selen')) return 'SEL';
-  if(f.includes('blue')) return 'BLE';
-  if(f.includes('sepia')) return 'SEP';
-  if(f.includes('gold')) return 'GLD';
+  if(f.includes('brass') || f.includes('黄铜')) return 'BRS';
+  if(f.includes('classic') || f.includes('经典')) return 'CLS';
+  if(f.includes('contemp') || f.includes('现代')) return 'CNT';
+  if(f.includes('chrome') || f.includes('反转')) return 'CHR';
+  if(f.includes('eternal') || f.includes('永恒')) return 'ETN';
+  if(f.includes('selen') || f.includes('硒')) return 'SEL';
+  if(f.includes('blue') || f.includes('蓝调')) return 'BLE';
+  if(f.includes('sepia') || f.includes('棕褐')) return 'SEP';
+  if(f.includes('黑白') || f.includes('b&w')) return 'BWH';
+  if(f.includes('gold') || f.includes('柯达金')) return 'G200';
   if(f.includes('800t')) return '800T';
   if(f.includes('portra')) return 'P400';
   return 'STD';
@@ -956,7 +960,7 @@ async function pollCamera(manual){
       }else{
         checkNewPhotos(S.cameraPhotos);
       }
-      if(manual) toast('Connected · ' + S.cameraPhotos.length + ' photos on SD');
+      if(manual) toast('已连接 · SD 卡共 ' + S.cameraPhotos.length + ' 张照片');
     }else{
       const q = S.lastLatestID ? ('?since=' + encodeURIComponent(S.lastLatestID)) : '';
       const inc = await fetchJSON('/api/photos' + q, 4500);
@@ -971,7 +975,7 @@ async function pollCamera(manual){
   }catch(e){
     S.connected = false;
     renderHeaderStates();
-    if(manual) toast('Camera not reachable at ' + (S.base || location.origin));
+    if(manual) toast('无法连接到相机：' + (S.base || location.origin));
   }
 }
 
@@ -1040,7 +1044,7 @@ function cancelSyncQueue(){
   S.txDone = 0;
   S.txTotal = 0;
   updateTxBar();
-  toast('Transfer cancelled');
+  toast('已取消传输');
 }
 
 function updateTxBar(){
@@ -1048,7 +1052,7 @@ function updateTxBar(){
   if(S.txActive && S.txTotal > 0){
     bar.classList.add('show');
     const cur = Math.min(S.txDone + 1, S.txTotal);
-    document.getElementById('txLabel').textContent = 'Downloading ' + cur + ' of ' + S.txTotal;
+    document.getElementById('txLabel').textContent = '正在下载第 ' + cur + ' / ' + S.txTotal + ' 张';
     const pct = Math.max(8, Math.min(100, Math.round((S.txDone / Math.max(1, S.txTotal)) * 100)));
     document.getElementById('txFill').style.width = pct + '%';
   }else{
@@ -1066,19 +1070,19 @@ function mergedGallery(){
 
 function renderHeaderStates(){
   const bat = S.info.battery || 92;
-  document.getElementById('homeCamSub').textContent = S.connected ? 'Connected' : 'Not connected';
+  document.getElementById('homeCamSub').textContent = S.connected ? '已连接' : '未连接';
   document.getElementById('homeBatSvg').innerHTML = batSVG(bat, '#7e7e84');
   document.getElementById('txBatPct').textContent = bat + '%';
   document.getElementById('txBatSvg').innerHTML = batSVG(bat, '#8e8e93');
-  document.getElementById('discLbl').textContent = S.connected ? 'DISCONNECT' : 'CONNECT';
-  document.getElementById('setConn').textContent = S.connected ? 'Connected' : 'Not connected';
+  document.getElementById('discLbl').textContent = S.connected ? '断开连接' : '连接相机';
+  document.getElementById('setConn').textContent = S.connected ? '已连接' : '未连接';
   document.getElementById('setConn').style.color = S.connected ? '#fff' : '#8e8e93';
   document.getElementById('setLens').textContent = formatLens(S.info.lens);
   const usedLooks = S.slots.filter(s=>s.used).length || S.info.installed_looks || 0;
   document.getElementById('setLooks').textContent = usedLooks + ' / 6';
   document.getElementById('setBat').textContent = bat + '%';
   document.getElementById('setBatSvg').innerHTML = batSVG(bat, '#8e8e93');
-  document.getElementById('looksOnlineTxt').textContent = S.connected ? 'Connected' : 'Offline';
+  document.getElementById('looksOnlineTxt').textContent = S.connected ? '已连接' : '离线';
   document.getElementById('looksOnlineTxt').style.color = S.connected ? '#fff' : '#6e6e74';
 }
 
@@ -1096,7 +1100,7 @@ function renderGrids(){
     const sel = S.selectedIDs.has(p.id);
     return '<div class="tile'+(sel?' selected':'')+'" onclick="onSdTileClick('+i+',\''+p.id.replace(/'/g,"\\'")+'\')"><img loading="lazy" src="'+thumbURL(p)+'" alt=""><div class="sel-ring"></div><div class="sel-chk">'+(sel?'✓':'')+'</div></div>';
   }).join('');
-  document.getElementById('selCnt').textContent = S.selectedIDs.size + ' selected';
+  document.getElementById('selCnt').textContent = '已选 ' + S.selectedIDs.size + ' 张';
 }
 
 function renderAll(){
@@ -1121,7 +1125,7 @@ function toggleConnectAction(){
     cancelSyncQueue();
     S.connected = false;
     renderHeaderStates();
-    toast('Disconnected');
+    toast('已断开相机连接');
   }else{
     pollCamera(true);
   }
@@ -1145,18 +1149,18 @@ function onSdTileClick(idx, id){
 function syncAllMissing(){
   const localSet = new Set(S.localPhotos.map(x=>x.id));
   const missing = S.cameraPhotos.filter(p=>!localSet.has(p.id));
-  if(!missing.length){ toast('All camera photos synced'); return; }
+  if(!missing.length){ toast('相机照片已全部同步'); return; }
   enqueueSync(missing);
 }
 function downloadSelectedZip(){
   const ids = Array.from(S.selectedIDs);
-  if(!ids.length){ toast('Select photos first'); return; }
+  if(!ids.length){ toast('请先选择照片'); return; }
   const url = apiURL('/api/zip?f=' + ids.map(encodeURIComponent).join(','));
   const a = document.createElement('a');
   a.href = url;
   a.download = 'Leica_M11_Photos.zip';
   a.click();
-  toast('Downloading ZIP (' + ids.length + ' photos)');
+  toast('正在打包下载 ZIP（' + ids.length + ' 张照片）');
 }
 
 /* ====== FILMSTRIP VIEWER & EXIF DARK MAP ====== */
@@ -1211,7 +1215,7 @@ async function shareCurrentPhoto(){
   try{
     let blob = p.blob;
     if(!blob){
-      toast('Downloading full-res...');
+      toast('正在加载原图...');
       const r = await fetch(fileURL(p, false));
       blob = await r.blob();
     }
@@ -1221,7 +1225,7 @@ async function shareCurrentPhoto(){
       return;
     }
     triggerBlobDownload(blob, p.name);
-    toast('Saved ' + p.name);
+    toast('已保存 ' + p.name);
   }catch(e){
     const a = document.createElement('a');
     a.href = fileURL(p, true);
@@ -1244,9 +1248,9 @@ async function deleteCurrentLocal(){
     S.localPhotos.splice(idx, 1);
     await dbDel(p.id);
     renderGrids();
-    toast('Removed local copy');
+    toast('已移除本地副本');
   }else{
-    toast('Stored on camera SD');
+    toast('照片位于相机 SD 卡');
   }
 }
 
@@ -1254,7 +1258,9 @@ async function openInfoSheet(){
   const p = currentPhoto(); if(!p) return;
   document.getElementById('infoPeekImg').src = thumbURL(p);
   document.getElementById('infoLens').textContent = formatLens(p.lens || S.info.lens);
-  document.getElementById('infoLookCode').textContent = lookCodeFor(p.film);
+  const code = lookCodeFor(p.film);
+  document.getElementById('infoLookCode').textContent = code;
+  document.getElementById('infoLookPrefix').textContent = (code==='800T'||code==='P400'||code==='G200') ? 'FILM' : 'LEICA';
   document.getElementById('infoFileSpec').textContent = '20 MP • 5472 X 3648 • ' + fmtSize(p.size);
   const fw = document.getElementById('infoFmtWrap');
   if(p.raw){
@@ -1277,7 +1283,7 @@ async function openInfoSheet(){
   document.getElementById('exISO').textContent = ex.iso || '200';
   document.getElementById('exEV').textContent = '0';
   if(ex.lens) document.getElementById('infoLens').textContent = formatLens(ex.lens);
-  document.getElementById('infoGpsTxt').textContent = ex.gps ? ex.gps : 'SHANGHAI, CHINA';
+  document.getElementById('infoGpsTxt').textContent = ex.gps ? ex.gps : '中国 · 上海';
 }
 function closeInfoSheet(){ document.getElementById('scr-info').classList.remove('active'); }
 function downloadRaw(rawPath){
@@ -1285,7 +1291,7 @@ function downloadRaw(rawPath){
   a.href = apiURL('/api/file/' + rawPath.split('/').map(encodeURIComponent).join('/')) + '?dl=1';
   a.download = rawPath.split('/').pop();
   a.click();
-  toast('Downloading RAW ' + rawPath.split('/').pop());
+  toast('正在下载 RAW ' + rawPath.split('/').pop());
 }
 
 /* ====== GPU/CANVAS LEICA LOOKS & COLOR GRADING ENGINE ====== */
@@ -1413,7 +1419,7 @@ async function openEditor(mode){
     renderEditorCanvas();
     renderEditorThumbs();
   }catch(e){
-    toast('Failed to load photo for editing');
+    toast('照片加载失败，无法编辑');
   }
 }
 function closeEditor(){ document.getElementById('scr-editor').classList.remove('active'); }
@@ -1474,10 +1480,11 @@ function renderEditorCanvas(){
   const preset = S.edShowingOrig ? null : LOOKS.find(l=>l.id===S.edLookID);
   const adj = S.edShowingOrig ? {ev:0,cont:0,hi:0,sh:0,sat:0,warm:0,tint:0,vig:0,sharp:0,grain:0} : S.edAdj;
   renderGradedToCanvas(S.edImg, document.getElementById('edCanvas'), 1080, preset, S.edLookInt, adj);
+  document.getElementById('edOrigPill').classList.toggle('show', S.edShowingOrig);
   const active = LOOKS.find(l=>l.id===S.edLookID);
   if(active){
-    document.getElementById('hudPrefix').textContent = active.cat === 'film' ? 'FILM' : 'LEICA';
-    document.getElementById('hudName').textContent = active.short.toUpperCase();
+    document.getElementById('hudPrefix').textContent = active.cat === 'film' ? '胶片' : '徕卡';
+    document.getElementById('hudName').textContent = active.short;
     document.getElementById('hudInt').textContent = S.edLookInt;
     document.getElementById('hudGrn').textContent = S.edAdj.grain;
   }
@@ -1493,7 +1500,7 @@ function renderEditorThumbs(){
       + '<div class="lk-thumb"><canvas id="lkt_'+l.id+'"></canvas>'
       + '<div class="lk-ov"><span onclick="event.stopPropagation();toggleFavLook(\''+l.id+'\')">'+(fav?'★':'☆')+'</span>'
       + '<span onclick="event.stopPropagation();toggleLookSliders()">≡</span></div></div>'
-      + '<div class="lk-lbl"><div class="a">'+(l.cat==='film'?'FILM':'LEICA')+'</div><div class="b">'+l.code+'</div></div></div>';
+      + '<div class="lk-lbl"><div class="a">'+l.code+'</div><div class="b">'+l.short+'</div></div></div>';
   }).join('');
   if(S.edImg){
     const zeroAdj = {ev:0,cont:0,hi:0,sh:0,sat:0,warm:0,tint:0,vig:0,sharp:0,grain:0};
@@ -1548,13 +1555,13 @@ function resetAdjustments(){
 async function saveEditedPhoto(){
   if(!S.edImg || !S.edPhoto) return;
   const btn = document.getElementById('edDoneBtn');
-  btn.textContent = '...';
+  btn.textContent = '导出中...';
   const out = document.createElement('canvas');
   const preset = LOOKS.find(l=>l.id===S.edLookID);
   renderGradedToCanvas(S.edImg, out, 4096, preset, S.edLookInt, S.edAdj);
   out.toBlob(async blob=>{
-    btn.textContent = 'Done';
-    if(!blob){ toast('Export failed'); return; }
+    btn.textContent = '完成';
+    if(!blob){ toast('导出失败'); return; }
     const name = 'EDIT_' + S.edPhoto.name;
     const objUrl = URL.createObjectURL(blob);
     const rec = {
@@ -1572,7 +1579,7 @@ async function saveEditedPhoto(){
       try{ await navigator.share({files:[f]}); return; }catch(e){}
     }
     triggerBlobDownload(blob, name);
-    toast('Saved edited JPEG');
+    toast('已保存调色成品 JPG');
   }, 'image/jpeg', 0.94);
 }
 
@@ -1586,19 +1593,21 @@ function closeLooksLibrary(){ document.getElementById('scr-looks').classList.rem
 
 function renderLooksLibrary(){
   const slots = S.slots.length ? S.slots : [0,1,2,3,4,5].map(i=>({slot:i,used:false,code:''}));
-  document.getElementById('looksSlots').innerHTML = slots.map(s=>
-    '<div class="slot-chip'+(s.used?' used':'')+'"><span class="sn">SLOT '+(s.slot+1)+'</span>'
-    + (s.used ? '<span class="stack-code"><span class="l1">LEICA</span><span class="l2">'+s.code+'</span></span>' : '<span style="color:#4a4a50">—</span>')
-    + '</div>'
-  ).join('');
+  document.getElementById('looksSlots').innerHTML = slots.map(s=>{
+    const lk = s.used ? LOOKS.find(x=>x.code===s.code) : null;
+    const click = lk ? ' onclick="openSplitView(\''+lk.id+'\')" style="cursor:pointer"' : '';
+    return '<div class="slot-chip'+(s.used?' used':'')+'"'+click+'><span class="sn">槽位 '+(s.slot+1)+'</span>'
+      + (s.used ? '<span class="stack-code"><span class="l1">'+(lk && lk.cat==='film'?'FILM':'LEICA')+'</span><span class="l2">'+s.code+'</span></span>' : '<span style="color:#4a4a50">—</span>')
+      + '</div>';
+  }).join('');
 
-  const cats = [{k:'color',t:'LEICA COLOR LOOKS'},{k:'monochrome',t:'LEICA MONOCHROME LOOKS'},{k:'film',t:'CLASSIC FILM STOCKS'}];
+  const cats = [{k:'color',t:'徕卡色彩风格'},{k:'monochrome',t:'徕卡黑白风格'},{k:'film',t:'经典胶片模拟'}];
   document.getElementById('looksList').innerHTML = cats.map(c=>{
     const rows = LOOKS.filter(l=>l.cat===c.k).map(l=>{
       const inst = S.slots.find(s=>s.used && s.code===l.code);
       return '<button class="lk-row" onclick="openSplitView(\''+l.id+'\')">'
         + '<div class="lk-badge-sq"><span class="stack-code"><span class="l1">'+(l.cat==='film'?'FILM':'LEICA')+'</span><span class="l2">'+l.code+'</span></span></div>'
-        + '<div class="lk-row-info"><div class="lk-row-name"><span>'+l.short+'</span>'+(inst?'<span class="lk-slot-tag">SLOT '+(inst.slot+1)+'</span>':'')+'</div>'
+        + '<div class="lk-row-info"><div class="lk-row-name"><span>'+l.name+'</span>'+(inst?'<span class="lk-slot-tag">槽位 '+(inst.slot+1)+'</span>':'')+'</div>'
         + '<div class="lk-row-desc">'+l.desc+'</div></div><span style="color:#6e6e74;font-size:18px">›</span></button>';
     }).join('');
     return '<div class="lk-list-sec">'+c.t+'</div>' + rows;
@@ -1615,6 +1624,7 @@ async function openSplitView(id){
   S.spSlot = inst ? inst.slot : (empty ? empty.slot : 0);
 
   document.getElementById('spName').textContent = l.short;
+  document.getElementById('spPrefix').textContent = l.cat === 'film' ? 'FILM' : 'LEICA';
   document.getElementById('spCode').textContent = l.code;
   document.getElementById('spDesc').textContent = l.desc;
   document.getElementById('scr-split').classList.add('active');
@@ -1634,7 +1644,7 @@ function renderSplitControls(){
   ).join('');
 
   const inst = S.slots.find(s=>s.used && s.slot===S.spSlot && s.code===S.spLook.code);
-  document.getElementById('spInstallBtn').textContent = 'Transfer to Leica M11 (Slot ' + (S.spSlot+1) + ')';
+  document.getElementById('spInstallBtn').textContent = '传输到 LEICA M11（槽位 ' + (S.spSlot+1) + '）';
   document.getElementById('spRemoveBtn').style.display = inst ? 'block' : 'none';
 }
 
@@ -1664,11 +1674,11 @@ async function renderSplitCanvases(){
 async function installLookToCamera(){
   const l = S.spLook;
   const btn = document.getElementById('spInstallBtn');
-  btn.textContent = 'Transferring...';
+  btn.textContent = '正在传输...';
   const qs = 'slot=' + S.spSlot
     + '&code=' + encodeURIComponent(l.code)
-    + '&name=' + encodeURIComponent(l.name)
-    + '&desc=' + encodeURIComponent(l.desc.slice(0,48))
+    + '&name=' + encodeURIComponent(l.enName)
+    + '&desc=' + encodeURIComponent(l.enDesc.slice(0,48))
     + '&accent=' + encodeURIComponent(l.accent)
     + '&p=' + encodeURIComponent(l.p);
   try{
@@ -1679,10 +1689,10 @@ async function installLookToCamera(){
     S.slots = lk.slots || [];
     renderLooksLibrary();
     renderSplitControls();
-    toast('Installed ' + l.name + ' to Slot ' + (S.spSlot+1));
+    toast('已安装「' + l.name + '」到槽位 ' + (S.spSlot+1));
   }catch(e){
     renderSplitControls();
-    toast('Install failed · check NX2000-ESP32 Wi-Fi');
+    toast('安装失败 · 请检查 NX2000-ESP32 Wi-Fi');
   }
 }
 
@@ -1693,9 +1703,9 @@ async function removeLookFromCamera(){
     S.slots = lk.slots || [];
     renderLooksLibrary();
     renderSplitControls();
-    toast('Removed Slot ' + (S.spSlot+1));
+    toast('已清空槽位 ' + (S.spSlot+1));
   }catch(e){
-    toast('Remove failed');
+    toast('移除失败');
   }
 }
 
@@ -1703,7 +1713,7 @@ async function removeLookFromCamera(){
 function openSettings(){
   document.getElementById('swAutoSync').checked = S.autoSync;
   document.getElementById('swAutoSave').checked = S.autoSave;
-  document.getElementById('setScope').textContent = S.scope==='film'?'Film Rolls':S.scope==='cam'?'Camera JPG':'All New';
+  document.getElementById('setScope').textContent = S.scope==='film'?'仅胶卷冲扫':S.scope==='cam'?'仅相机原片':'全部新照片';
   document.getElementById('inHost').value = S.base || location.origin;
   renderHeaderStates();
   document.getElementById('scr-settings').classList.add('active');
@@ -1719,7 +1729,7 @@ function cycleScope(){
   const order = ['all','film','cam'];
   S.scope = order[(order.indexOf(S.scope)+1)%order.length];
   localStorage.setItem('leica_scope', S.scope);
-  document.getElementById('setScope').textContent = S.scope==='film'?'Film Rolls':S.scope==='cam'?'Camera JPG':'All New';
+  document.getElementById('setScope').textContent = S.scope==='film'?'仅胶卷冲扫':S.scope==='cam'?'仅相机原片':'全部新照片';
 }
 function applyCameraHost(){
   const v = document.getElementById('inHost').value.trim().replace(/\/+$/,'');

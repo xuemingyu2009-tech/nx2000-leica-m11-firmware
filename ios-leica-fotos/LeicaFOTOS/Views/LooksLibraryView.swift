@@ -12,12 +12,12 @@ struct LooksLibraryView: View {
                     // Camera 6-Slot Strip (minimalist Leica flat cards)
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("CAMERA SLOTS · LEICA M11")
+                            Text("相机外观槽位 · LEICA M11")
                                 .font(.system(size: 11.5, weight: .regular))
-                                .tracking(0.8)
+                                .tracking(0.6)
                                 .foregroundColor(Color(hex: "8E8E93"))
                             Spacer()
-                            Text(sync.isConnected ? "Connected" : "Offline")
+                            Text(sync.isConnected ? "已连接" : "离线")
                                 .font(.system(size: 12, weight: .regular))
                                 .foregroundColor(sync.isConnected ? .white : Color(hex: "6E6E74"))
                         }
@@ -27,9 +27,8 @@ struct LooksLibraryView: View {
                                 let slots = sync.cameraLooks.isEmpty ? defaultSlots : sync.cameraLooks
                                 ForEach(slots) { slot in
                                     VStack(spacing: 4) {
-                                        Text("SLOT \(slot.slot + 1)")
-                                            .font(.system(size: 9, weight: .regular))
-                                            .tracking(0.6)
+                                        Text("槽位 \(slot.slot + 1)")
+                                            .font(.system(size: 9.5, weight: .regular))
                                             .foregroundColor(Color(hex: "6E6E74"))
                                         if slot.used {
                                             LeicaStackedLookCode(code: slot.code, size: 9, color: .white)
@@ -59,7 +58,7 @@ struct LooksLibraryView: View {
                 .padding(.bottom, 30)
             }
             .background(Color.black.ignoresSafeArea())
-            .navigationTitle("Leica Looks")
+            .navigationTitle("徕卡外观")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -82,9 +81,9 @@ struct LooksLibraryView: View {
     private func lookCategorySection(_ cat: LookCategory) -> some View {
         let items = LeicaLookPreset.allPresets.filter { $0.category == cat }
         VStack(alignment: .leading, spacing: 10) {
-            Text(cat == .film ? "CLASSIC FILM STOCKS" : "LEICA \(cat.rawValue) LOOKS")
+            Text(cat.sectionTitle)
                 .font(.system(size: 11.5, weight: .regular))
-                .tracking(0.8)
+                .tracking(0.6)
                 .foregroundColor(Color(hex: "8E8E93"))
                 .padding(.horizontal, 16)
 
@@ -103,7 +102,7 @@ struct LooksLibraryView: View {
     private func lookRow(preset: LeicaLookPreset) -> some View {
         let installed = sync.cameraLooks.first(where: { $0.used && $0.code == preset.code })
         HStack(spacing: 14) {
-            LeicaStackedLookCode(code: preset.code, size: 9.5, color: .white)
+            LeicaStackedLookCode(code: preset.code, prefix: preset.category == .film ? "FILM" : "LEICA", size: 9.5, color: .white)
                 .frame(width: 48, height: 48)
                 .background(Color(hex: "1C1C1E"), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(
@@ -113,13 +112,12 @@ struct LooksLibraryView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(preset.name.replacingOccurrences(of: "Leica ", with: ""))
+                    Text(preset.name)
                         .font(.system(size: 16, weight: .regular))
                         .foregroundColor(.white)
                     if let inst = installed {
-                        Text("SLOT \(inst.slot + 1)")
+                        Text("槽位 \(inst.slot + 1)")
                             .font(.system(size: 9.5, weight: .medium))
-                            .tracking(0.6)
                             .foregroundColor(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -129,7 +127,7 @@ struct LooksLibraryView: View {
                             )
                     }
                 }
-                Text(editorialCopy(for: preset))
+                Text(preset.description)
                     .font(.system(size: 12.5))
                     .foregroundColor(Color(hex: "8E8E93"))
                     .lineLimit(2)
@@ -158,36 +156,9 @@ struct LooksLibraryView: View {
     }
 }
 
-/// Official Leica editorial Look copy (matching 7_风格传输.jpg & 24_Q3_Selenium..28_Q3_Sepia)
+/// Official Leica editorial Look copy (Simplified Chinese)
 private func editorialCopy(for preset: LeicaLookPreset) -> String {
-    switch preset.id {
-    case "brs":
-        return "Leica Brass is a warm look with analog charm. Elevating mid tones and highlights, it radiates timeless vibrancy, reminiscent of golden hours."
-    case "cls":
-        return "Leica Classic is a look designed to bring an analog cinema look to digital photography. It is bright, has high contrast and subtle greenish shadows to achieve a unique look."
-    case "cnt":
-        return "Leica Contemporary is a look that offers a natural and modern aesthetic. It features bright shadows, natural colors, and a subtle reddish tint, providing an authentic look."
-    case "chr":
-        return "Leica Chrome is inspired by classic slide films of the 1970s. Rich crimson and cobalt separation with dense shadows deliver unmistakable editorial punch."
-    case "etn":
-        return "Leica Eternal brings high-contrast cinematic drama with warm orange highlights and cool slate shadows crafted for architectural and street light."
-    case "sel":
-        return "Leica Selenium is a look that produces a subtle brownish tint and soft contrast, reminiscent of classic selenium-toned darkroom silver gelatin prints."
-    case "blu":
-        return "Leica Blue creates a cool steel-blue monochrome tonality with crisp highlights and deep midnight shadows."
-    case "sep":
-        return "Leica Sepia evokes archival darkroom toning with warm umber midtones and gently lifted paper highlights."
-    case "bwh":
-        return "Leica B&W High Contrast delivers stark street-photography luminance, deep carbon blacks, and classic silver halide grain."
-    case "g200":
-        return "Kodak Gold 200 captures warm golden daylight highlights, nostalgic amber midtones, and lush consumer-film saturation."
-    case "p400":
-        return "Kodak Portra 400 delivers natural portrait skin tones, pastel highlight roll-off, and fine forgiving color-negative grain."
-    case "c800":
-        return "CineStill 800T brings tungsten-balanced cinema cool shadows with glowing warm practical highlights for night street scenes."
-    default:
-        return preset.description
-    }
+    preset.description
 }
 
 /// 1:1 Recreation of Official Leica FOTOS Split-Screen Look Transfer (7_风格传输.jpg & 24_Q3_Selenium.jpg)
@@ -209,7 +180,7 @@ struct LookTransferDetailView: View {
     }
 
     private var shortTitle: String {
-        preset.name.replacingOccurrences(of: "Leica ", with: "")
+        preset.shortName
     }
 
     private var installedSlot: Int? {
@@ -224,7 +195,7 @@ struct LookTransferDetailView: View {
                     Text(shortTitle)
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundColor(.white)
-                    LeicaStackedLookCode(code: preset.code, size: 9.5, color: .white)
+                    LeicaStackedLookCode(code: preset.code, prefix: preset.category == .film ? "FILM" : "LEICA", size: 9.5, color: .white)
                 }
 
                 HStack {
@@ -276,13 +247,13 @@ struct LookTransferDetailView: View {
                     // Pure Typographic Floating Labels (NO capsule pill — exact 7_风格传输.jpg & 24_Q3_Selenium.jpg!)
                     VStack {
                         HStack {
-                            Text("ORIGINAL")
+                            Text("原图")
                                 .font(.system(size: 13.5, weight: .medium))
                                 .tracking(0.6)
                                 .foregroundColor(.white)
                                 .shadow(color: .black.opacity(0.65), radius: 4, y: 1)
                                 .frame(maxWidth: .infinity)
-                            Text("LOOK APPLIED")
+                            Text("风格效果")
                                 .font(.system(size: 13.5, weight: .medium))
                                 .tracking(0.6)
                                 .foregroundColor(.white)
@@ -377,7 +348,7 @@ struct LookTransferDetailView: View {
             // Subtle Camera Slot Selector + Official Outlined Transfer Button (exact 24_Q3_Selenium.jpg!)
             VStack(spacing: 14) {
                 HStack {
-                    Text("Transferred to")
+                    Text("安装至相机槽位")
                         .font(.system(size: 12.5, weight: .regular))
                         .foregroundColor(Color(hex: "6E6E74"))
                     Spacer()
@@ -410,9 +381,7 @@ struct LookTransferDetailView: View {
                 } label: {
                     HStack(spacing: 8) {
                         if isInstalling { ProgressView().tint(.white) }
-                        Text(installedSlot == targetSlot
-                             ? "Transfer to Leica M11 (Slot \(targetSlot + 1))"
-                             : "Transfer to Leica M11")
+                        Text("传输到 LEICA M11（槽位 \(targetSlot + 1)）")
                             .font(.system(size: 16, weight: .regular))
                             .foregroundColor(.white)
                     }
@@ -426,6 +395,19 @@ struct LookTransferDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isInstalling)
+
+                if installedSlot == targetSlot {
+                    Button {
+                        Task { await sync.removeLookFromCamera(slot: targetSlot) }
+                    } label: {
+                        Text("从相机槽位移除")
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundColor(Color(hex: "8E8E93"))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 36)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 26)

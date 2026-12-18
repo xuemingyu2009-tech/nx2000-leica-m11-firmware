@@ -70,8 +70,8 @@ final class LeicaCameraClient {
         comps.queryItems = [
             URLQueryItem(name: "slot", value: "\(slot)"),
             URLQueryItem(name: "code", value: preset.code),
-            URLQueryItem(name: "name", value: preset.name),
-            URLQueryItem(name: "desc", value: String(preset.description.prefix(48))),
+            URLQueryItem(name: "name", value: preset.cameraName),
+            URLQueryItem(name: "desc", value: String(preset.cameraDesc.prefix(48))),
             URLQueryItem(name: "accent", value: preset.accentHex),
             URLQueryItem(name: "p", value: preset.cameraParamsCSV)
         ]

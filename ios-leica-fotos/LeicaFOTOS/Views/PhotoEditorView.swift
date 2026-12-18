@@ -95,7 +95,7 @@ struct PhotoEditorView: View {
                                 if isExporting {
                                     ProgressView().tint(.white)
                                 } else {
-                                    Text("Done")
+                                    Text("完成")
                                         .font(.system(size: 13.5, weight: .semibold))
                                         .foregroundColor(.white)
                                 }
@@ -113,9 +113,9 @@ struct PhotoEditorView: View {
                 }
                 .overlay(alignment: .bottom) {
                     if showingOriginal {
-                        Text("ORIGINAL")
-                            .font(.system(size: 11, weight: .semibold))
-                            .tracking(1.2)
+                        Text("原图对比")
+                            .font(.system(size: 12, weight: .semibold))
+                            .tracking(0.8)
                             .foregroundColor(.white)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
@@ -131,33 +131,33 @@ struct PhotoEditorView: View {
                             HStack(spacing: 14) {
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 5) {
-                                        Text("LEICA")
+                                        Text(p.category == .film ? "胶片" : "徕卡")
                                             .font(.system(size: 13.5, weight: .light))
-                                            .tracking(0.8)
+                                            .tracking(0.6)
                                             .foregroundColor(Color(hex: "B8B8BE"))
-                                        Text(p.name.replacingOccurrences(of: "Leica ", with: "").uppercased())
+                                        Text(p.shortName)
                                             .font(.system(size: 13.5, weight: .semibold))
-                                            .tracking(0.8)
+                                            .tracking(0.4)
                                             .foregroundColor(.white)
                                     }
-                                    HStack(spacing: 6) {
+                                    HStack(spacing: 8) {
                                         HStack(spacing: 3) {
-                                            Text("INTENSITY")
+                                            Text("强度")
                                                 .foregroundColor(Color(hex: "9A9AA0"))
                                             Text("\(Int(round(adjustments.lookIntensity * 100)))")
                                                 .fontWeight(.semibold)
                                                 .foregroundColor(.white)
                                         }
                                         HStack(spacing: 3) {
-                                            Text("GRAIN")
+                                            Text("颗粒")
                                                 .foregroundColor(Color(hex: "9A9AA0"))
                                             Text("\(Int(round(adjustments.grain * 100)))")
                                                 .fontWeight(.semibold)
                                                 .foregroundColor(.white)
                                         }
                                     }
-                                    .font(.system(size: 9.5, weight: .regular))
-                                    .tracking(0.6)
+                                    .font(.system(size: 10, weight: .regular))
+                                    .tracking(0.4)
                                 }
 
                                 ZStack {
@@ -187,15 +187,15 @@ struct PhotoEditorView: View {
                 // Optional Intensity/Grain Micro-Sliders Drawer (toggled via Look HUD or slider glyph on active card)
                 if showLookSliders && editorMode == .looks && adjustments.lookID != nil {
                     VStack(spacing: 6) {
-                        compactSlider(title: "INTENSITY", value: $adjustments.lookIntensity, range: 0...1, display: "\(Int(round(adjustments.lookIntensity * 100)))")
-                        compactSlider(title: "GRAIN", value: $adjustments.grain, range: 0...1, display: "\(Int(round(adjustments.grain * 100)))")
+                        compactSlider(title: "风格强度", value: $adjustments.lookIntensity, range: 0...1, display: "\(Int(round(adjustments.lookIntensity * 100)))")
+                        compactSlider(title: "胶片颗粒", value: $adjustments.grain, range: 0...1, display: "\(Int(round(adjustments.grain * 100)))")
                     }
                     .padding(.horizontal, 18)
                     .padding(.top, 12)
                     .padding(.bottom, 4)
                 }
 
-                // Category Row: ★   |   COLOR   MONOCHROME   FILM   ADJUST
+                // Category Row: ★   |   色彩   黑白   胶片   调色
                 HStack(spacing: 0) {
                     Button {
                         editorMode = .looks
@@ -210,23 +210,23 @@ struct PhotoEditorView: View {
 
                     Spacer()
 
-                    HStack(spacing: 16) {
-                        categoryButton("COLOR", active: editorMode == .looks && !filterFavoritesOnly && lookCategory == .color) {
+                    HStack(spacing: 18) {
+                        categoryButton("色彩", active: editorMode == .looks && !filterFavoritesOnly && lookCategory == .color) {
                             editorMode = .looks
                             filterFavoritesOnly = false
                             lookCategory = .color
                         }
-                        categoryButton("MONOCHROME", active: editorMode == .looks && !filterFavoritesOnly && lookCategory == .monochrome) {
+                        categoryButton("黑白", active: editorMode == .looks && !filterFavoritesOnly && lookCategory == .monochrome) {
                             editorMode = .looks
                             filterFavoritesOnly = false
                             lookCategory = .monochrome
                         }
-                        categoryButton("FILM", active: editorMode == .looks && !filterFavoritesOnly && lookCategory == .film) {
+                        categoryButton("胶片", active: editorMode == .looks && !filterFavoritesOnly && lookCategory == .film) {
                             editorMode = .looks
                             filterFavoritesOnly = false
                             lookCategory = .film
                         }
-                        categoryButton("ADJUST", active: editorMode == .adjust) {
+                        categoryButton("调色", active: editorMode == .adjust) {
                             editorMode = .adjust
                         }
                     }
@@ -337,14 +337,14 @@ struct PhotoEditorView: View {
                             }
                         }
 
-                        // Exact Two-Line Stacked Label: LEICA / CLS
-                        VStack(spacing: 0.5) {
-                            Text(preset.category == .film ? "FILM" : "LEICA")
-                                .font(.system(size: 10.5, weight: selected ? .medium : .regular))
-                                .tracking(0.6)
+                        // Two-Line Stacked Label: Code + Chinese short name
+                        VStack(spacing: 1) {
                             Text(preset.code)
+                                .font(.system(size: 9.5, weight: selected ? .medium : .regular))
+                                .tracking(0.6)
+                            Text(preset.shortName)
                                 .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                                .tracking(0.8)
+                                .lineLimit(1)
                         }
                         .foregroundColor(selected ? .white : Color(hex: "8E8E93"))
                     }
@@ -364,16 +364,16 @@ struct PhotoEditorView: View {
     }
 
     private let adjustSpecs: [AdjustSpec] = [
-        .init(id: 0, icon: "sun.max", title: "EXPOSURE", range: -2...2),
-        .init(id: 1, icon: "circle.lefthalf.filled", title: "CONTRAST", range: -50...50),
-        .init(id: 2, icon: "sparkles", title: "HIGHLIGHTS", range: -100...100),
-        .init(id: 3, icon: "moon", title: "SHADOWS", range: -100...100),
-        .init(id: 4, icon: "drop", title: "SATURATION", range: -100...100),
-        .init(id: 5, icon: "thermometer.medium", title: "WARMTH", range: -50...50),
-        .init(id: 6, icon: "paintpalette", title: "TINT", range: -50...50),
-        .init(id: 7, icon: "circle.dashed", title: "VIGNETTE", range: 0...100),
-        .init(id: 8, icon: "triangle", title: "SHARPEN", range: 0...100),
-        .init(id: 9, icon: "camera.aperture", title: "GRAIN", range: 0...100)
+        .init(id: 0, icon: "sun.max", title: "曝光", range: -2...2),
+        .init(id: 1, icon: "circle.lefthalf.filled", title: "对比度", range: -50...50),
+        .init(id: 2, icon: "sparkles", title: "高光", range: -100...100),
+        .init(id: 3, icon: "moon", title: "阴影", range: -100...100),
+        .init(id: 4, icon: "drop", title: "饱和度", range: -100...100),
+        .init(id: 5, icon: "thermometer.medium", title: "色温", range: -50...50),
+        .init(id: 6, icon: "paintpalette", title: "色调", range: -50...50),
+        .init(id: 7, icon: "circle.dashed", title: "暗角", range: 0...100),
+        .init(id: 8, icon: "triangle", title: "锐化", range: 0...100),
+        .init(id: 9, icon: "camera.aperture", title: "颗粒", range: 0...100)
     ]
 
     private var simpleColorGradingPanel: some View {
@@ -391,7 +391,7 @@ struct PhotoEditorView: View {
                         .font(.system(size: 12, weight: .medium, design: .monospaced))
                         .foregroundColor(.white)
                     if !adjustments.isDefault {
-                        Button("RESET") {
+                        Button("重置") {
                             adjustments = ColorAdjustments()
                         }
                         .font(.system(size: 10.5, weight: .medium))
@@ -522,7 +522,7 @@ struct PhotoEditorView: View {
                     self.sync.saveEditedCopy(original: self.photo, jpegData: data, lookName: lookName)
                     self.dismiss()
                 } else {
-                    self.sync.showToast("Export failed")
+                    self.sync.showToast("导出失败")
                 }
             }
         }
