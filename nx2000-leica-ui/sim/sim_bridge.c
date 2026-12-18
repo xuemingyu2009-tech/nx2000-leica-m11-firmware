@@ -618,7 +618,9 @@ void sim_touch(int etype, int lx, int ly) {
             prints_reset_zoom();
             g_sim.page = PAGE_PRINTS;
             sim_set_event("Back -> Film Roll Shelf");
-        } else if (g_sim.page == PAGE_DARKROOM || g_sim.page == PAGE_PRINTS) {
+        } else if (g_sim.page == PAGE_PRINTS) {
+            g_sim.page = (g_roll_return_page == PAGE_ROLL && g_film_active_idx > 0) ? PAGE_ROLL : PAGE_FILM;
+        } else if (g_sim.page == PAGE_DARKROOM) {
             film_sync_browse_to_active();
             g_film_anim_off = 0;
             g_sim.page = PAGE_FILM;
@@ -876,7 +878,12 @@ void sim_touch(int etype, int lx, int ly) {
     } else if (g_sim.page == PAGE_FILM) {
         int items[16];
         int n = film_list_group(g_film_browse_grp, items);
-        if (ly >= 48 && ly < 94) {
+        if (hit_box(lx, ly, 524, 0, 120, 52)) {
+            g_roll_return_page = PAGE_FILM;
+            g_roll_arch_page = 0;
+            g_sim.page = PAGE_PRINTS;
+            sim_set_event("Film [ROLLS] -> Film Roll Archive");
+        } else if (ly >= 48 && ly < 94) {
             int ng = -1;
             if (lx >= 50 && lx < 190) ng = FILM_GRP_COLOUR;
             else if (lx >= 190 && lx < 330) ng = FILM_GRP_SLIDE;
@@ -916,7 +923,12 @@ void sim_touch(int etype, int lx, int ly) {
             }
         }
     } else if (g_sim.page == PAGE_ROLL) {
-        if (hit_box(lx, ly, 508, 0, 136, 52)) {
+        if (hit_box(lx, ly, 390, 0, 118, 52)) {
+            g_roll_return_page = PAGE_ROLL;
+            g_roll_arch_page = 0;
+            g_sim.page = PAGE_PRINTS;
+            sim_set_event("Roll [ROLLS] -> Film Roll Archive");
+        } else if (hit_box(lx, ly, 508, 0, 136, 52)) {
             g_film_set_return = PAGE_ROLL;
             g_sim.page = PAGE_FILM_SET;
             sim_set_event("Opened Film Settings");

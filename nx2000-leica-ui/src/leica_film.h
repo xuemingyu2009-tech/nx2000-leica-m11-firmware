@@ -1119,9 +1119,15 @@ static void draw_film_settings_btn(void) {
     draw_text_center_v(576, 24, "SETTINGS", 2, C_GRAY);
 }
 
+static void draw_film_rolls_btn(int x) {
+    fill_round_rect(x, 6, 108, 36, 8, C_TILE_BG, C_SLATE_EDGE, 1);
+    draw_text_center_v(x + 54, 24, "ROLLS", 2, C_WHITE);
+}
+
 static void render_film_screen(const CamState *st) {
     fill_rect(0, 0, LW, LH, C_BLACK);
     draw_top_header(st, "FILM SIMULATION", 1);
+    draw_film_rolls_btn(530);
 
     /* 1. Austere Monochrome Category Tabs (COLOUR | SLIDE | B&W | CINE | LOOKS) */
     const int tab_cx[FILM_GRP_COUNT] = { 120, 260, 400, 540, 680 };
@@ -1220,6 +1226,7 @@ static void draw_film_meter_ruler(int cx, int top_y, int cur, int total_exp) {
 static void render_roll_screen(const CamState *st) {
     fill_rect(0, 0, LW, LH, C_BLACK);
     draw_top_header(st, "FILM ROLL", 1);
+    draw_film_rolls_btn(396);
     draw_film_settings_btn();
 
     int idx = (g_film_active_idx > 0 && g_film_active_idx < FILM_STOCK_COUNT) ? g_film_active_idx : 1;

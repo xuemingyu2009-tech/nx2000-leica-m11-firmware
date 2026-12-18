@@ -550,11 +550,20 @@ static int fotos_stem_match(const char *jpg, const char *raw) {
 static void fotos_read_roll_meta(int roll_num, FotosRoll *r) {
     char p[96], r3[4];
     fmt_3digit(roll_num, r3);
+    /* Primary sidecar format written by Darkroom: /DCIM/100MFILM/R001.TXT (STOCK=/DATE=/LENS=) */
     str_copy(p, g_fotos_dcim_root, sizeof(p));
-    str_cat(p, "/100MFILM/ROLL_", sizeof(p));
+    str_cat(p, "/100MFILM/R", sizeof(p));
     str_cat(p, r3, sizeof(p));
     str_cat(p, ".TXT", sizeof(p));
     int fd = fotos_open_ro(p);
+    if (fd < 0) {
+        /* Fallback sidecar name: /DCIM/100MFILM/ROLL_001.TXT */
+        str_copy(p, g_fotos_dcim_root, sizeof(p));
+        str_cat(p, "/100MFILM/ROLL_", sizeof(p));
+        str_cat(p, r3, sizeof(p));
+        str_cat(p, ".TXT", sizeof(p));
+        fd = fotos_open_ro(p);
+    }
     if (fd < 0) return;
     char buf[384];
     long n = fotos_read_fd(fd, buf, (uint32_t)(sizeof(buf) - 1));
@@ -574,7 +583,9 @@ static void fotos_read_roll_meta(int roll_num, FotosRoll *r) {
             for (int k = 0; k < vl; k++) val[k] = buf[eq + 1 + k];
             val[vl] = 0;
             int kl = eq - i;
-            if (kl == 4 && buf[i]=='F' && buf[i+1]=='I' && buf[i+2]=='L' && buf[i+3]=='M') str_copy(r->film, val, sizeof(r->film));
+            if ((kl == 5 && buf[i]=='S' && buf[i+1]=='T' && buf[i+2]=='O' && buf[i+3]=='C' && buf[i+4]=='K') ||
+                (kl == 4 && buf[i]=='F' && buf[i+1]=='I' && buf[i+2]=='L' && buf[i+3]=='M'))
+                str_copy(r->film, val, sizeof(r->film));
             else if (kl == 4 && buf[i]=='D' && buf[i+1]=='A' && buf[i+2]=='T' && buf[i+3]=='E') str_copy(r->date, val, sizeof(r->date));
             else if (kl == 4 && buf[i]=='L' && buf[i+1]=='E' && buf[i+2]=='N' && buf[i+3]=='S') str_copy(r->lens, val, sizeof(r->lens));
         }
@@ -1542,15 +1553,25 @@ static void fotos_server_loop(uint16_t port) {
 #endif
 }
 
-static long fotos_start_server(int xfd, const CamState *st) {
+static long fotos_start_server(const CamState *st) {
 #ifdef HOST_PREVIEW
-    (void)xfd; (void)st;
+    (void)st;
     return 0;
 #else
-    fotos_write_cam_meta(st);
+    if (st) fotos_write_cam_meta(st);
+    long parent_pid = sc0(SYS_GETPID);
     long pid = sc0(SYS_FORK);
     if (pid == 0) {
-        if (xfd >= 0) sc1(SYS_CLOSE, xfd);
+        /* Auto-terminate with parent so fotos_worker can NEVER survive restarts/power-off or leak fds */
+        sc2(SYS_PRCTL, 1 /* PR_SET_PDEATHSIG */, 15 /* SIGTERM */);
+        if (sc0(SYS_GETPPID) != parent_pid) sc1(SYS_EXIT, 0);
+        long dn = sc3(SYS_OPEN, (long)"/dev/null", O_RDWR, 0);
+        if (dn >= 0) {
+            sc2(SYS_DUP2, dn, 0);
+            sc2(SYS_DUP2, dn, 1);
+            sc2(SYS_DUP2, dn, 2);
+            if (dn > 2) sc1(SYS_CLOSE, dn);
+        }
         sc3(SYS_SETPRIORITY, 0, 0, 10); /* Always yield CPU to camera UI & shutter */
         fotos_server_loop(80u);
         sc1(SYS_EXIT, 0);

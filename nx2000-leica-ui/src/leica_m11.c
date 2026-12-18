@@ -34,17 +34,20 @@ typedef int int32_t;
 #define SYS_UNLINK 10
 #define SYS_EXECVE 11
 #define SYS_LSEEK 19
+#define SYS_GETPID 20
 #define SYS_KILL 37
 #define SYS_RENAME 38
 #define SYS_MKDIR 39
 #define SYS_PIPE 42
 #define SYS_IOCTL 54
 #define SYS_DUP2 63
+#define SYS_GETPPID 64
 #define SYS_MUNMAP 91
 #define SYS_SETPRIORITY 97
 #define SYS_WAIT4 114
 #define SYS_NANOSLEEP 162
 #define SYS_POLL 168
+#define SYS_PRCTL 172
 #define SYS_MMAP2 192
 #define SYS_GETDENTS64 217
 #define SYS_CLOCK_GETTIME 263
@@ -206,6 +209,20 @@ static uint32_t monotonic_ms(void) {
 }
 
 static int active_xfd = -1;
+static long g_fotos_pid = 0;
+static int g_child_close_fds[10];
+static int g_child_close_cnt = 0;
+static void *g_shm_ptr_global = NULL;
+
+static void close_inherited_hw_fds(void) {
+#ifndef HOST_PREVIEW
+    for (int i = 0; i < g_child_close_cnt; i++) {
+        if (g_child_close_fds[i] >= 0) sc1(SYS_CLOSE, g_child_close_fds[i]);
+    }
+    if (g_shm_ptr_global) sc1(SYS_SHMDT, (long)g_shm_ptr_global);
+#endif
+}
+
 static uint32_t suspend_offset(uint32_t now) {
     struct { uint32_t sec, nsec; } ts;
     if (sc2(SYS_CLOCK_GETTIME, 7, (long)&ts) < 0) return 0;
@@ -220,6 +237,7 @@ static int write_all(int fd, const void *buf, uint32_t len) {
         if (w == -4) continue;
         if (w <= 0) {
             if (fd == active_xfd) {
+                if (g_fotos_pid > 0) sc2(SYS_KILL, g_fotos_pid, 15);
                 sc3(SYS_WRITE, 1, (long)"[m11] X socket write failed\n", 28);
                 sc1(SYS_EXIT, 75);
             }
@@ -3262,10 +3280,12 @@ static void x11_grab_home_keys(X11Conn *x, int grab) {
     if (grab) {
         ev1_set_grab(1);
         if (g_ev1_grabbed) return; /* Kernel owns event1 cleanly; no X11 GrabKey needed! */
+        if (x->kc_pb) x11_grab_kc_one(x, x->kc_pb, 1);
         for (int i = 0; i < x->kc_home_cnt; i++) x11_grab_kc_one(x, x->kc_home[i], 1);
         for (int i = 0; i < x->kc_rec_cnt; i++) x11_grab_kc_one(x, x->kc_rec[i], 1);
     } else {
         ev1_set_grab(0);
+        if (x->kc_pb) x11_grab_kc_one(x, x->kc_pb, 0);
         for (int i = 0; i < x->kc_home_cnt; i++) x11_grab_kc_one(x, x->kc_home[i], 0);
         for (int i = 0; i < x->kc_rec_cnt; i++) x11_grab_kc_one(x, x->kc_rec[i], 0);
     }
@@ -3796,12 +3816,13 @@ static void syscfg_load_and_inject(CamState *st, MenuWrites *mw, uint32_t now) {
         queue_menu_write(mw, 0x294, g_sys_qview, now);
         g_hw_reload_pending = 1;
     }
-    /* Inject Auto Power Off (0x2ac + 0x304 + 0x300) directly into Samsung prefman if configured */
+    /* Inject Auto Power Off (0x2a8 + 0x2ac + 0x304 + 0x300) directly into Samsung prefman if configured */
     if (g_sys_pwrsave >= 0 && g_sys_pwrsave < 6) {
         int dis = (g_sys_pwrsave == 0) ? 1 : 0;
         if (st->powersave_val != g_sys_pwrsave || st->dis_pwrsave != dis) {
             st->powersave_val = g_sys_pwrsave;
             st->dis_pwrsave = dis;
+            if (g_sys_pwrsave > 0) queue_menu_write(mw, 0x2a8, g_sys_pwrsave, now); /* APPPREF_DISPLAY_SAVE */
             queue_menu_write(mw, 0x2ac, g_sys_pwrsave, now);
             queue_menu_write(mw, 0x304, dis, now);
             queue_menu_write(mw, 0x300, dis, now);
@@ -4002,6 +4023,7 @@ static void enter_full_page(X11Conn *x, int *view_mode, int page, int menu_page,
         x11_grab_home_keys(x, 1);
     }
     *view_mode = VIEW_FULL;
+    x11_raise(x, x->wid);
     x11_present_region(x, 0, PW | (PH << 16));
 }
 
@@ -4101,6 +4123,7 @@ static long start_state_read(int xfd, const CamState *baseline, int do_bat, int 
     if (pid == 0) {
         sc1(SYS_CLOSE, xfd);
         sc1(SYS_CLOSE, pipefd[0]);
+        close_inherited_hw_fds();
         sc3(SYS_SETPRIORITY, 0, 0, 10); /* Always yield CPU to di-camera-app shutter/AE */
         CamState snapshot = *baseline;
         read_cam_state(&snapshot, do_bat, do_df);
@@ -5190,6 +5213,7 @@ static long start_exif_stamp(int xfd, int *out_fd) {
     if (pid == 0) {
         sc1(SYS_CLOSE, xfd);
         sc1(SYS_CLOSE, pipefd[0]);
+        close_inherited_hw_fds();
         sc3(SYS_SETPRIORITY, 0, 0, 19); /* Lowest CPU priority so shutter/saving NEVER lags */
         ExifStampReply rep;
         memset(&rep, 0, sizeof(rep));
@@ -5351,6 +5375,7 @@ static long start_darkroom_worker(int xfd, int stock_idx, int roll_num, int *out
     if (pid == 0) {
         sc1(SYS_CLOSE, xfd);
         sc1(SYS_CLOSE, pipefd[0]);
+        close_inherited_hw_fds();
         sc3(SYS_SETPRIORITY, 0, 0, 10);
         sc2(SYS_MKDIR, (long)"/mnt/mmc/DCIM", 0755);
         sc2(SYS_MKDIR, (long)"/mnt/mmc/DCIM/100MFILM", 0755);
@@ -5491,14 +5516,28 @@ static uint32_t mt_isqrt(uint32_t n) {
 /* ---- Main ---- */
 void arm_main(void) {
     log_msg("[m11] enter arm_main\n");
+    lens_presets_load();
+    film_cfg_load();
+    roll_cfg_load();
+    film_custom_looks_load();
+    /* Spawn Leica FOTOS HTTP :80 worker BEFORE X11, MIT-SHM, or /dev/input/event* open -> ZERO leaked hw fds! */
+    long fotos_worker = fotos_start_server(NULL);
+    g_fotos_pid = fotos_worker;
+    if (fotos_worker > 0) log_msg("[m11] Leica FOTOS HTTP :80 worker started (clean fd env)\n");
+
     X11Conn x;
     int ok = 0;
     for (int tries = 0; tries < 60; tries++) {
         if (x11_connect(&x) == 0) { ok = 1; break; }
         msleep(500);
     }
-    if (!ok) { log_msg("[m11] x11_connect failed\n"); sc1(SYS_EXIT, 1); }
+    if (!ok) {
+        if (g_fotos_pid > 0) sc2(SYS_KILL, g_fotos_pid, 15);
+        log_msg("[m11] x11_connect failed\n");
+        sc1(SYS_EXIT, 1);
+    }
     active_xfd = x.fd;
+    g_shm_ptr_global = x.shm_ptr;
     log_hex("[m11] x11 ok wid=", x.wid);
 
     CamState st = {
@@ -5509,9 +5548,7 @@ void arm_main(void) {
     };
     read_cam_state(&st, 1, 1);
     sync_miso_memory(&st);
-    lens_presets_load();
-    film_cfg_load();
-    roll_cfg_load();
+    fotos_write_cam_meta(&st);
     log_hex("[m11] pref_ss=", (uint32_t)st.ss_val);
     log_hex("[m11] pref_fno=", (uint32_t)st.fno_val);
     log_hex("[m11] initial mode=", (uint32_t)st.mode_val);
@@ -5605,6 +5642,10 @@ void arm_main(void) {
         }
     }
     x11_grab_home_keys(&x, 1);
+    g_child_close_cnt = 0;
+    for (int k = 1; k < nfds && g_child_close_cnt < 10; k++) {
+        g_child_close_fds[g_child_close_cnt++] = pfds[k].fd;
+    }
     log_hex("[m11] ev1_grab=", (uint32_t)g_ev1_grabbed);
     uint16_t ev_pb_code = (x.kc_pb >= 8u) ? (uint16_t)(x.kc_pb - 8u) : 0u;
     log_hex("[m11] ev_fds=", (uint32_t)(nfds - 1));
@@ -5648,9 +5689,6 @@ void arm_main(void) {
     uint32_t exif_stamp_due = 0;
     long darkroom_worker = 0;
     int darkroom_fd = -1;
-    film_custom_looks_load();
-    long fotos_worker = fotos_start_server(x.fd, &st);
-    if (fotos_worker > 0) log_msg("[m11] Leica FOTOS HTTP :80 worker started\n");
     uint32_t darkroom_anim_due = 0;
     uint32_t film_anim_due = 0;
     uint32_t post_shot_guard_until = 0, post_shot_next_raise = 0;
@@ -5674,7 +5712,21 @@ void arm_main(void) {
         uint32_t now = monotonic_ms();
         uint32_t slept = suspend_offset(now);
         if ((int32_t)(slept - last_suspend) > 1500) {
-            log_msg("[m11] resumed; refreshing existing window\n");
+            log_msg("[m11] resumed; restoring grab & window\n");
+            if (view_mode != VIEW_PILL) x11_grab_home_keys(&x, 1);
+            if (view_mode == VIEW_FULL) {
+                render_page(page, menu_page, &st, menu_row);
+                x11_blit_full(&x);
+                x11_raise(&x, x.wid);
+                boot_raises = 5;
+            } else if (view_mode == VIEW_LIVEVIEW) {
+                render_liveview_bars(&st);
+                x11_blit_lv_bars(&x);
+                x11_raise(&x, x.wid_top);
+            } else if (!str_equal(native_key_name, "pb")) {
+                x11_blit_pill(&x);
+                x11_raise(&x, x.wid);
+            }
             refresh_at = now;
         }
         last_suspend = slept;
@@ -5924,7 +5976,8 @@ void arm_main(void) {
             }
             int was_sleeping = g_gps.sleeping;
             int gps_chg = gps_poll_file();
-            if (view_mode == VIEW_FULL && (gps_chg || (g_esp_up_valid && (page == PAGE_GPS || page == PAGE_WIFI)))) {
+            int gps_vis_chg = (gps_chg & 1);
+            if (view_mode == VIEW_FULL && (gps_vis_chg || (g_esp_up_valid && (page == PAGE_GPS || page == PAGE_WIFI)))) {
                 if (g_gps.sleeping && !was_sleeping) {
                     g_esp_sleep_toast = 1;
                     esp_sleep_toast_until = now + 5000;
@@ -5933,7 +5986,7 @@ void arm_main(void) {
                     esp_sleep_toast_until = 0;
                 }
                 if (page == PAGE_GPS) {
-                    if (gps_chg) {
+                    if (gps_vis_chg) {
                         render_gps_screen(&st);
                         x11_blit_full(&x);
                     } else {
@@ -5942,7 +5995,7 @@ void arm_main(void) {
                         x11_blit_canvas_region(&x, x.wid, 636, 70, 124, 28, 0, 0);
                     }
                 } else if (page == PAGE_WIFI) {
-                    if (gps_chg) {
+                    if (gps_vis_chg) {
                         render_wifi_screen(&st);
                         x11_blit_full(&x);
                     } else {
@@ -5973,8 +6026,12 @@ void arm_main(void) {
                 pfds[k].fd = (int)sc3(SYS_OPEN, (long)path, O_RDONLY | O_NONBLOCK | O_CLOEXEC, 0);
                 if (pfds[k].fd >= 0 && ev_role_code[k] == NX_PLAYBACK) {
                     g_ev1_fd = pfds[k].fd;
-                    if (view_mode != VIEW_PILL) ev1_set_grab(1);
+                    if (view_mode != VIEW_PILL) x11_grab_home_keys(&x, 1);
                 }
+            }
+            g_child_close_cnt = 0;
+            for (int k = 1; k < nfds && g_child_close_cnt < 10; k++) {
+                if (pfds[k].fd >= 0) g_child_close_fds[g_child_close_cnt++] = pfds[k].fd;
             }
             if (sync_hold > 0) sync_hold--;
             if ((view_mode == VIEW_PILL && !str_equal(native_key_name, "pb")) ||
@@ -6018,6 +6075,7 @@ void arm_main(void) {
             sc1(SYS_CLOSE, pfds[k].fd);
             pfds[k].fd = -1;
             pfds[k].revents = 0;
+            if ((int32_t)(refresh_at - (now + 500)) > 0) refresh_at = now + 500;
         }
         if (pr > 0 || xev_count > 0) {
             /* Passive evdev listener: Playback/HOME/REC, shutter, Jog Dial, and 2-finger MT pinch-to-zoom */
@@ -6327,9 +6385,36 @@ void arm_main(void) {
                 }
                 continue;
             }
-            if (etype == 2) { /* KeyPress from GrabKey (physical HOME -> LV toggle, physical REC -> MF+ magnify) */
+            if (etype == 2) { /* KeyPress from GrabKey fallback (PB, physical HOME -> LV toggle, physical REC -> MF+ magnify) */
                 uint8_t kc = ev[1];
-                if (x11_is_home_kc(&x, kc) && view_mode != VIEW_PILL && darkroom_worker <= 0 &&
+                if (x.kc_pb && kc == x.kc_pb && (!last_pb_ms || (int32_t)(now - last_pb_ms) >= 450)) {
+                    last_pb_ms = now;
+                    post_shot_guard_until = 0;
+                    stop_ev_input(&parameter_worker, &pending_fields, &ev_worker_active);
+                    flush_menu_writes(&menu_writes, 1, st.mode_val);
+                    int in_film_ctx = (view_mode == VIEW_FULL &&
+                                       (page == PAGE_FILM || page == PAGE_ROLL || page == PAGE_FILM_SET ||
+                                        page == PAGE_DARKROOM || page == PAGE_PRINTS || page == PAGE_ROLL_VIEW));
+                    if (in_film_ctx && darkroom_worker <= 0) {
+                        if (page == PAGE_ROLL_VIEW) {
+                            page = PAGE_PRINTS;
+                        } else if (page == PAGE_PRINTS) {
+                            page = (g_roll_return_page == PAGE_ROLL && g_film_active_idx > 0) ? PAGE_ROLL : PAGE_FILM;
+                        } else {
+                            g_roll_return_page = (page == PAGE_ROLL) ? PAGE_ROLL : PAGE_FILM;
+                            scan_film_rolls();
+                            g_roll_arch_page = 0;
+                            page = PAGE_PRINTS;
+                        }
+                        enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
+                    } else if (view_mode != VIEW_PILL) {
+                        enter_pill_for_native(&x, &view_mode, "pb");
+                        last_pb_ms = monotonic_ms() + 250u;
+                    } else {
+                        if (native_origin == VIEW_LIVEVIEW) enter_liveview(&x, &view_mode, &st);
+                        else enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
+                    }
+                } else if (x11_is_home_kc(&x, kc) && view_mode != VIEW_PILL && darkroom_worker <= 0 &&
                     (!last_home_ms || (int32_t)(now - last_home_ms) >= 300)) {
                     last_home_ms = now;
                     g_quick_mode = QUICK_NONE;
@@ -7355,7 +7440,13 @@ void arm_main(void) {
                     x11_blit_full(&x);
                 }
             } else if (page == PAGE_FILM) {
-                if (ly >= 48 && ly < 94) {
+                if (hit_box(lx, ly, 524, 0, 120, 52)) {
+                    g_roll_return_page = PAGE_FILM;
+                    scan_film_rolls();
+                    g_roll_arch_page = 0;
+                    page = PAGE_PRINTS;
+                    enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
+                } else if (ly >= 48 && ly < 94) {
                     int ng = -1;
                     if (lx >= 50 && lx < 190) ng = FILM_GRP_COLOUR;
                     else if (lx >= 190 && lx < 330) ng = FILM_GRP_SLIDE;
@@ -7395,7 +7486,13 @@ void arm_main(void) {
                     }
                 }
             } else if (page == PAGE_ROLL) {
-                if (hit_box(lx, ly, 508, 0, 136, 52)) {
+                if (hit_box(lx, ly, 390, 0, 118, 52)) {
+                    g_roll_return_page = PAGE_ROLL;
+                    scan_film_rolls();
+                    g_roll_arch_page = 0;
+                    page = PAGE_PRINTS;
+                    enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
+                } else if (hit_box(lx, ly, 508, 0, 136, 52)) {
                     g_film_set_return = PAGE_ROLL;
                     page = PAGE_FILM_SET;
                     enter_full_page(&x, &view_mode, page, menu_page, &st, menu_row);
@@ -7650,6 +7747,7 @@ void arm_main(void) {
                                 x11_unmap(&x, x.wid_top);
                                 x11_unmap_lv_bot(&x);
                                 sc1(SYS_CLOSE, x.fd);
+                                if (g_fotos_pid > 0) sc2(SYS_KILL, g_fotos_pid, 15);
                                 flush_menu_writes(&menu_writes, 1, st.mode_val);
                                 stop_ev_input(&parameter_worker, &pending_fields, &ev_worker_active);
                                 send_st_key("click", "pwoff", NULL);
@@ -7703,6 +7801,7 @@ void arm_main(void) {
                                 queue_menu_write(&menu_writes, off, nv, now);
                                 if (off == 0x2ac) {
                                     int dis = (nv == 0) ? 1 : 0;
+                                    if (nv > 0) queue_menu_write(&menu_writes, 0x2a8, nv, now); /* APPPREF_DISPLAY_SAVE */
                                     queue_menu_write(&menu_writes, 0x304, dis, now); /* APPPREF_B_DISABLE_POWER_SAVE */
                                     queue_menu_write(&menu_writes, 0x300, dis, now); /* APPPREF_B_DISABLE_DISPLAY_SAVE */
                                 } else if (off == 0x1b8) {

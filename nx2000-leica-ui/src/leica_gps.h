@@ -526,7 +526,7 @@ static void gps_request_esp_sleep(void) {
         sc1(SYS_CLOSE, fd);
     }
 #endif
-    g_gps.sleep_pending = 4; /* Hold pending state for up to ~6s while ESP32 confirms SLEEP=1 */
+    g_gps.sleep_pending = 8; /* Hold pending state for up to ~12s while ESP32 (2.5s locked poll) confirms SLEEP=1 */
     g_gps.sleeping = 1;
     g_gps.link = 0;
     g_esp_sleep_toast = 1;
@@ -629,16 +629,16 @@ static int gps_poll_file(void) {
         g_esp_up_valid = 1;
     }
 
-    int changed = (ng.link != g_gps.link || ng.sleeping != g_gps.sleeping ||
-                   ng.esp_up_sec != g_gps.esp_up_sec || ng.esp_slp_sec != g_gps.esp_slp_sec ||
-                   ng.fix != g_gps.fix || ng.lat_e5 != g_gps.lat_e5 || ng.lon_e5 != g_gps.lon_e5 ||
-                   ng.sats != g_gps.sats || ng.vis_sats != g_gps.vis_sats ||
-                   ng.gps_used != g_gps.gps_used || ng.bd_used != g_gps.bd_used ||
-                   ng.gps_sig != g_gps.gps_sig || ng.bd_sig != g_gps.bd_sig ||
-                   ng.gps_vis != g_gps.gps_vis || ng.bd_vis != g_gps.bd_vis ||
-                   ng.alt_m != g_gps.alt_m || ng.rx_cnt != g_gps.rx_cnt);
+    int state_chg = (ng.link != g_gps.link || ng.sleeping != g_gps.sleeping ||
+                     ng.fix != g_gps.fix || ng.lat_e5 != g_gps.lat_e5 || ng.lon_e5 != g_gps.lon_e5 ||
+                     ng.sats != g_gps.sats || ng.vis_sats != g_gps.vis_sats ||
+                     ng.gps_used != g_gps.gps_used || ng.bd_used != g_gps.bd_used ||
+                     ng.gps_sig != g_gps.gps_sig || ng.bd_sig != g_gps.bd_sig ||
+                     ng.gps_vis != g_gps.gps_vis || ng.bd_vis != g_gps.bd_vis ||
+                     ng.alt_m != g_gps.alt_m || (!ng.fix && ng.rx_cnt != g_gps.rx_cnt));
+    int up_chg = (ng.esp_up_sec != g_gps.esp_up_sec || ng.esp_slp_sec != g_gps.esp_slp_sec);
     g_gps = ng;
-    return changed;
+    return (state_chg ? 1 : 0) | (up_chg ? 2 : 0);
 #endif
 }
 
